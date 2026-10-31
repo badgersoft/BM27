@@ -16,7 +16,8 @@ Built with **Godot 4.7** (2D, GL Compatibility renderer) for **PC and mobile**.
 2. Open Godot → **Import** → select this folder's `project.godot`.
 3. Press **F5** (Run Project).
 
-The game is landscape-only. The UI scales with the window (`canvas_items` stretch,
+The game is landscape-only. On desktop the window opens at 1600x1200 (4:3), or smaller if the
+screen can't fit that. The UI scales with the window (`canvas_items` stretch,
 `expand` aspect), so it works from 16:9 monitors to 20:9 phones and 4:3 tablets.
 There's also an Interface Size setting (S/M/L/XL); phones default to L.
 
@@ -153,7 +154,7 @@ tools/version.sh         Version numbers (see "Versions"); git hooks in .githook
 
 ### Design and performance notes
 
-- **No image assets**: icons, portraits, the logo, the stage and the newspaper are vector
+- **Almost no image assets**: apart from the Badger-soft logo (`assets/images`), icons, portraits, the stage and the newspaper are vector
   SVG generated in code and rasterised once (cached), so they're sharp on any screen
   and the exported game is under 1 MB.
 - **Low-processor mode** is on: the game only redraws when something changes, which

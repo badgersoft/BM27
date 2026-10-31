@@ -9,7 +9,7 @@ const FOCUS := {
 	"write": {"name": "Write Songs", "icon": "pen", "train": 0.4,
 		"desc": "Write demo songs. Singles and albums are recorded from your best demos, and more good songs make a better live set."},
 	"busk": {"name": "Busk", "icon": "hat", "train": 0.35,
-		"desc": "Play the high street for spare change and a few new listeners."},
+		"desc": "Play the high street for spare change and a few new listeners. Pray it doesn't rain."},
 	"odd_jobs": {"name": "Odd Jobs", "icon": "handshake", "train": 0.25,
 		"desc": "Car washes, a cricket club do, a mate's wedding. Free to do, decent tips, a few new listeners."},
 	"promote": {"name": "Promote", "icon": "megaphone", "train": 0.3,
@@ -124,15 +124,28 @@ static func _apply_focus(rep: Dictionary) -> void:
 			var cash := (8.0 + avg_skill * 0.9) * randf_range(0.6, 1.4) * hustle * Settings.income_mult() * (ms.size() / 4.0)
 			var fame := Game.fame()
 			var newl := randf_range(3.0, 10.0) * hustle + Game.reach() * 0.002 * (1.0 + fame / 30.0)
+			# British weather: busking is a gamble.
+			var weather := randf()
+			var weather_line := ""
+			if weather < 0.22:
+				cash *= randf_range(0.15, 0.4)
+				newl *= 0.3
+				weather_line = ["It chucked it down all day.", "Sideways rain and a bin lorry. Hardly anyone stopped.", "Freezing fog. The guitarist's fingers stopped working by noon."].pick_random()
+			elif weather > 0.92:
+				cash *= randf_range(1.4, 1.8)
+				newl *= 1.4
+				weather_line = ["Glorious sunshine and a packed high street.", "A bank holiday crowd in the sun. The hat overflowed."].pick_random()
 			Game.earn(cash)
 			var l0 := Game.listeners
 			Game.public.add_listeners(newl, Public.SCOPE_LOCAL)
 			newl = maxf(0.0, Game.listeners - l0)
 			Game.public.pulse(Public.SCOPE_LOCAL, 0.01)
-			if fame > 50.0:
-				line(rep, "A surprise busk caused a minor riot on the high street! %s in the hat, +%s listeners." % [U.money(cash), U.num(newl)], "good")
+			if weather_line != "" and weather < 0.22:
+				line(rep, "%s Busking only made %s and %s new listeners." % [weather_line, U.money(cash), U.num(newl)], "bad")
+			elif fame > 50.0:
+				line(rep, "%sA surprise busk caused a minor riot on the high street! %s in the hat, +%s listeners." % ["" if weather_line == "" else weather_line + " ", U.money(cash), U.num(newl)], "good")
 			else:
-				line(rep, "Busking earned %s and %s new listeners." % [U.money(cash), U.num(newl)], "good")
+				line(rep, "%sBusking earned %s and %s new listeners." % ["" if weather_line == "" else weather_line + " ", U.money(cash), U.num(newl)], "good")
 		"odd_jobs":
 			var job: Array = ODD_JOBS.pick_random()
 			# Bigger towns tip better; a band people have heard of tips better too.

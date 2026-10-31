@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.12.0 (2026-10-31): New logo, 4:3 window, busking weather
+- The new Badger-soft paw logo on the main menu.
+- The desktop window opens at 1600x1200 (4:3), shrinking to fit smaller screens.
+- Busking depends on the weather: about one week in five it rains and tips are poor; now and then a sunny crowd fills the hat.
+
 ## v0.11.0 (2026-10-18): Albums, archive tabs and fewer star cameos
 - Albums are harder to chart (a first album might just scrape the Top 20, or miss), and sell about a fifth as many copies as a single at five times the price.
 - A Top 10 single revives your latest album, sending it back up the album chart.

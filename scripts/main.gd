@@ -24,6 +24,7 @@ var _modals: Array = []
 
 
 func _ready() -> void:
+	_fit_window()
 	theme = UITheme.get_theme()
 	var bg := ColorRect.new()
 	bg.color = UITheme.BG
@@ -203,3 +204,20 @@ func show_toast(text: String, kind: String = "info", duration: float = -1.0) -> 
 	tw.tween_interval(duration)
 	tw.tween_property(p, "modulate:a", 0.0, 0.4)
 	tw.tween_callback(p.queue_free)
+
+
+## The desktop window opens at 1600x1200 (4:3). On screens too small for
+## that, shrink it to fit (keeping the shape) and centre it.
+func _fit_window() -> void:
+	if OS.has_feature("mobile") or OS.has_feature("web") or DisplayServer.get_name() == "headless":
+		return
+	var win := get_window()
+	if win.mode != Window.MODE_WINDOWED:
+		return
+	var usable := DisplayServer.screen_get_usable_rect(win.current_screen)
+	if usable.size.x <= 0 or usable.size.y <= 0:
+		return
+	var k := minf(1.0, minf(usable.size.x * 0.95 / win.size.x, usable.size.y * 0.92 / win.size.y))
+	if k < 1.0:
+		win.size = Vector2i(int(win.size.x * k), int(win.size.y * k))
+	win.position = usable.position + (usable.size - win.size) / 2
