@@ -203,7 +203,21 @@ godot --path . -- --autotest --out=res://tests/shots
 
 # Public base performance and save size
 godot --headless --path . res://tests/perf_check.tscn
+
+# Soak test: many full careers (bot, lazy and chaos managers) with invariant
+# checks every week and a save/load round trip every 50 weeks
+godot --headless --path . res://tests/soak_test.tscn -- --careers=12 --weeks=600 --seed=1
+#   --style=bot|lazy|chaos|mixed   --autosave (keep weekly autosaves on)
+
+# Where the time goes in a late-career week (and the UI's heavy calls)
+godot --headless --path . res://tests/profile_week.tscn -- --warmup=400 --weeks=100
 ```
+
+Running several headless tests at once? Give each its own `XDG_DATA_HOME` so they
+don't share one `user://` save.
+
+The review of v0.12.0 (bugs, speed-ups, dead and duplicate code) is in
+[TODO.md](TODO.md), with ideas for later in [GAMEPLAY_SUGGESTIONS.md](GAMEPLAY_SUGGESTIONS.md).
 
 ## Credits
 
