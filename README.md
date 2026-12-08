@@ -38,7 +38,9 @@ Install the export templates first (*Editor → Manage Export Templates*), then 
 Saves live in `user://` (`bm27_save.dat`, `bm27_halloffame.json`, `settings.cfg`). The career
 save is binary and zstd-compressed, written to a `.tmp` file first, and the previous save is kept
 as `bm27_save.dat.bak` in case the new one is damaged. An old `bm27_save.json` still loads.
-The game autosaves every week and when a phone sends the app to the background.
+The game autosaves once each week's events are dealt with, and, if anything has changed, when
+a phone sends the app to the background or a browser tab loses focus (on the web even with
+autosave off, as a closing tab gets no other chance to save).
 
 ---
 
@@ -131,7 +133,8 @@ and every game shakes the scenes up a little so no two maps sound the same.
 - **Member fame**: each member has their own fame. Singers catch the most spotlight. Past 55, famous members start doing things: dressing-room demands, tabloid scandals, solo-album rumours… or opening a school, fronting a charity single, speaking up for a country nobody covers. Happy members lean towards the good stuff.
 - **Hidden potential**: you see a range until someone joins (Jam the *Talent Spotter* sees it exactly).
 - **Treat the band**: a Night on the Town or a Spa Weekend lifts everyone at once (Band page), alongside gifts and bonuses for individuals.
-- **Hall of Fame** with a legacy score, plus three difficulty levels.
+- **New talent every January**: young hopefuls join the market and the oldest free agents retire, with an inbox tip about one to watch.
+- **Hall of Fame** with a legacy score, plus three difficulty levels. A career keeps the difficulty it started on.
 
 ---
 
@@ -205,6 +208,10 @@ godot --path . -- --autotest --out=res://tests/shots
 
 # Regression checks for the P1 fixes in TODO.md (saves, charts, begging, toasts, NEXT WEEK, fonts)
 godot --headless --path . res://tests/p1_test.tscn
+
+# Regression checks for the P2 fixes (event ids, seeded replays, new talent,
+# saving less often, crowd maths, modals, tooltips, empty states)
+godot --headless --path . res://tests/p2_test.tscn
 
 # Public base performance and save size
 godot --headless --path . res://tests/perf_check.tscn

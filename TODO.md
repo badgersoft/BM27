@@ -185,56 +185,116 @@ the theme fonts. Then re-check with `--autotest` on the web build.
 
 ## P2: visible bugs and worthwhile improvements
 
+**All but three are fixed in v0.12.3.** The three left are "Money stops
+mattering" (it needs new things to buy: gameplay suggestion 2), the web
+download size (it needs a custom engine build) and the rare IndexedDB sync
+error (low priority). Each item below says what changed.
+`tests/p2_test.tscn` checks the fixes (see Testing in the README).
+
+Tested after the fixes:
+- **`tests/p2_test` and `tests/p1_test`:** every check passes.
+- **Soak:** 12 careers of up to 600 weeks (one batch bot and lazy with weekly
+  autosaves, one chaos) found no issues. 40-year bot and lazy runs back up
+  the long-career notes.
+- **Native:** PC and phone XL tours with the width probe, and a 2,500-press
+  XL monkey: no script errors. The widest Band page card is 456 px of the
+  520 it gets on a phone at XL.
+- **Web:** the phone tour (with an Android user agent) and monkey found no
+  script errors, and saves reached IndexedDB. A phone held upright gets the
+  "turn your phone" screen.
+
 ### Game logic
 - **Interview result shows "Listeners ±0" when it backfires.**
   `events.gd:440` measures `before` after `public.lose()` and `deepen()`
   have already run in the `match`. Move `var before := Game.listeners` above
   the `match`.
+
+  **Fixed in v0.12.3:** `before` is now measured before the tone's effects,
+  so a backfire shows the listeners lost.
 - **Gig estimate ignores the Final Tour.** `game.gd:767`: the walk-in part of
   `estimate_attendance` lacks the `×1.5` for tours that `play_gig` applies
   (`week_sim.gd:497`), so on tour the estimate on each offer card is too low.
   This is also duplicate code (see P3).
+
+  **Fixed in v0.12.3:** the estimate and the gig both use
+  `WeekSim.walk_in_base()`, which includes the ×1.5.
 - **A gig can be booked against your home crowd, then placed in a city that
   barely knows you.** `generate_gig_offers()` (`week_sim.gd:430-447`) checks
   eligibility with `expected_crowd(i, base_city)`, but then places each offer
   with `_offer_city()` (`:410`), which can pick any city you reach. Check
   eligibility in the city the offer is placed in.
+
+  **Fixed in v0.12.3:** `_place_offer()` checks eligibility in the city the
+  offer lands in; if the crowd there wouldn't fill the venue, the offer
+  stays at home.
 - **Famous bands get "No venues are willing to book you".** `week_sim.gd:454`:
   a flat 6% chance each month wipes all offers, whatever your fame. The PC
   tour hit it with a Household Name band (fame 70, 385k listeners, a 5★
   last gig). Limit it to fame < 25, or give a reason ("every venue in town is
   booked for festival season").
+
+  **Fixed in v0.12.3:** the quiet month only happens below fame 25.
 - **Random and fame events can hit someone who has left the band.**
   `events.gd:634`: `Game.musicians.get(ev.mid)` doesn't check
   `status == "band"`. An earlier "release" answer in the same queue means
   `happy_member`, `downgrade` and `member_fame` land on the ex-member, with
   their portrait shown.
+
+  **Fixed in v0.12.3:** `Events.still_valid()` runs as each event is popped.
+  Fame and complaint events about someone who has left are dropped, and a
+  random event goes to someone still in the band.
 - **One week you can't afford Promote switches your focus for good.**
   `week_sim.gd:164` sets `Game.focus = "rehearse"`. The band does rehearse that
   week, as the report says, but Rehearse stays selected for every week after,
   with nothing to tell the player. Use a local override for that week only.
+
+  **Fixed in v0.12.3:** the fallback to rehearsing is for that week only;
+  the selected focus doesn't change.
 - **Legacy score still assumes a Top 40.** `game.gd:847` uses
   `(41 - best_nat) * 60`. Use `Charts.NAT_SIZE + 1 - best_nat`.
+
+  **Fixed in v0.12.3:** uses `Charts.NAT_SIZE`, so a chart peak scores a
+  little less than before (a No.1 is worth 1,800 instead of 2,400).
 - **"The band's 3th statement".** `media_data.gd:106` hard-codes "th".
   `events.gd:224` fills in 3–40, and `U.ordinal()` (`util.gd:144`) exists but
   is never called.
+
+  **Fixed in v0.12.3:** the story uses `{nth}`, filled in with
+  `U.ordinal()`.
 - **`fans_flat` ignores its value.** `events.gd:664` always takes 2%; use the
   number.
+
+  **Fixed in v0.12.3:** uses the number: `Public.drop_fans()` turns that
+  many fans back into regular listeners.
 - **Missing flags load with the wrong defaults.** `game.gd:942-944`: a missing
   `final_tour_start` becomes `0`, which `is_final_tour()` reads as "on tour".
   The `last_*_week` keys should default to `-99`. Every current save has the
   keys, so this is latent, but it will bite the first time a flag is added.
   Use per-key defaults.
+
+  **Fixed in v0.12.3:** per-key defaults (`STAT_DEFAULTS` and
+  `FLAG_DEFAULTS` in game.gd) fill in anything a save lacks.
 - **Saved events point at data tables by list position.** Queued events store
   indices: the `RANDOM_EVENTS` idx, outlet idx, producer and label idx, venue
   idx. Inserting one new event or outlet in an update sends old saves to the
   wrong event, or out of range. Store ids. Interview reach also depends on
   outlet order (`events.gd:403`, `<= 5`, `== 6`); give each outlet a `scope`
   field.
+
+  **Fixed in v0.12.3:** every outlet, producer, label and random or fame
+  event has an `id`, and queued events store ids (`MediaData.find()` still
+  reads the old positions). Outlets have a `scope`. Saves also record the
+  order of the venue and rehearsal-room tables, and a load remaps venue and
+  room positions if that order changed; a removed row maps to the one before
+  it. Queued events whose data has gone are dropped.
 - **Runs can't be reproduced.** `events.gd:144-145` uses its own
   `RandomNumberGenerator` with `randomize()`, so a seeded career still
   differs run to run. This made the soak mismatch hard to chase. Use the
   global RNG (or one shared helper, see P3).
+
+  **Fixed in v0.12.3:** events use the global RNG through the new
+  `U.weighted_index()`. A seeded career now replays exactly (`tests/p2_test`
+  checks 80 weeks).
 
 ### Long careers (seen in the 40-year soaks)
 - **No new musicians ever appear.** The 200-player pool is built once at new
@@ -243,23 +303,47 @@ the theme fonts. Then re-check with `--autotest` on the web build.
   relies on low-skill free agents, but they keep training and ex-members hold
   grudges for ever, so it wears away over time (not measured). Add a yearly intake of young hopefuls and retire the oldest;
   see the gameplay list.
+
+  **Fixed in v0.12.3:** each January 4–6 young hopefuls (16–21) arrive per
+  role, free agents aged 58+ may retire, and each role's unsigned pool is
+  capped at 52 (the oldest and weakest go first). A "One to watch" inbox
+  note flags a high-potential newcomer. Over 40-year runs the pool stayed at
+  212–253 musicians, 68–101 of them 22 or under.
 - **Local rivals all end up at fame 45.** They start at fame 2–28
   (`game.gd:126`), and `week_sim.gd:590-597` adds `+0.03` a week (about +1.6
   a year) on top of a random walk, with a cap of 45. Within 10–30 years every
   one of them hits the cap, and the local scene becomes a flat wall of 45s. Let them fall as well as rise, or retire
   and replace them.
+
+  **Fixed in v0.12.3:** each local rival has a level that moves up to ±10 a
+  year (2–44), and its fame drifts towards that instead of climbing. After
+  40 years the spread was about 2–45 with a median near 20, and at most 2
+  rivals at the cap.
 - **One big peak means a permanent slump.** `peak_reach` only ever goes up
   (`week_sim.gd:616`), and the slump (`:316`) and collapse (`:630`) checks
   compare against it. Let it decay slowly, say 1% a month.
+
+  **Fixed in v0.12.3:** the peak fades by 1% a month.
 - **Money stops mattering.** Bot careers reach £1bn by year 12 and £5bn by
   year 40, so late-game choices have no cost. See the gameplay list for money
   sinks.
+
+  **Not done:** this needs new things to spend money on (gameplay suggestion
+  2), not a bug fix.
 - **The record books grow for ever.** `charts.gd:207-221` keeps every No.1
   (about 950 singles and 740 albums after 40 years), and `titles_in_use()`
   walks all of them. The page shows 10. Keep the top 50 per kind.
+
+  **Fixed in v0.12.3:** each book keeps the 50 longest-running No.1s, plus
+  all of the player's and the current one (trimmed once it passes 60).
 - **Difficulty belongs to the settings, not the save.** It can be switched
   mid-career and isn't recorded in the Hall of Fame (`settings.gd:10`). Store
   it in the save and show it on Hall of Fame entries.
+
+  **Fixed in v0.12.3:** saved with the career (`Game.difficulty`). Changing
+  the setting mid-career applies to the next career, and the settings screen
+  says so. Hall of Fame entries show it. Saves from before this take the
+  current setting.
 
 ### Performance
 Year-9 profile, per week. This ran on a shared 4-core test machine, so
@@ -272,6 +356,17 @@ compare the numbers with each other rather than reading them as absolute:
 | Gig offers (month start) | ~25 avg, ~100 peak | Up to 8 full `gig_crowd()` passes over every engaged person. |
 | Autosave | 28–80 | Also runs after **every** event resolved, and on every focus-out (see below). |
 
+**Fixed in v0.12.3**, compared against v0.12.2 with the same 300-week bot
+career (a different scratch profile from the one above, so compare each row
+before and after, not with the table):
+
+| Phase | Before | After | What changed |
+| --- | --- | --- | --- |
+| Public.step | 26–38 ms | 25–35 ms | People who have never heard of you only get the "hear about you" roll, and `_pick_city` uses running totals with a binary search. Late in a career almost everyone is engaged, so it makes little difference there. |
+| Chart titles | rebuilt for every new entry | built once per update | `titles_in_use()` is cached for the length of a chart update, and the record books are capped (see Long careers). |
+| Gig offers (month start) | ~50 ms | ~2 ms | Expected crowds come from per-city, per-tier counts (see `estimate_attendance()` below). |
+| Autosave | after every event | once a week | See "Save less often" below. |
+
 Calls made by the UI:
 - **`estimate_attendance()` takes about 9 ms per call.** `public.gig_crowd()`
   loops all engaged people, with a linear `pc in area` search
@@ -279,9 +374,17 @@ Calls made by the UI:
   (`gigs_page.gd:57`), and Home calls it on every refresh with a gig booked
   (`home_page.gd:94`). Keep per-city, per-tier totals in `_recount()`, or
   cache per (venue, week).
+
+  **Fixed in v0.12.3:** expected crowds are summed from per-city, per-tier
+  counts of each gig keenness, built once per change to the public and
+  cached per venue. They match the old person-by-person sum. About 7 ms →
+  0.3 ms per call.
 - **`top_fans(25)` takes about 43 ms on every Fans page refresh.** It sorts
   every fan (`public.gd:896`), and its epsilon comparator is not transitive.
   Use a partial selection that keeps the best 25.
+
+  **Fixed in v0.12.3:** one pass keeping the best 25, with an exact
+  tie-break (by weeks as a fan). About 21 ms → 2 ms.
 - **The whole HQ is rebuilt 3+N times per week.** `hq_screen.gd:87-101`:
   - `refresh()` rebuilds the top bar, the nav and the page;
   - direct `refresh()` calls don't cancel the deferred one from
@@ -292,21 +395,37 @@ Calls made by the UI:
 
   Send every refresh through the dirty flag, and rebuild only the page when
   you switch tabs.
+
+  **Fixed in v0.12.3:** every refresh goes through the dirty flag, a direct
+  `refresh()` cancels a pending one, events no longer trigger rebuilds while
+  they're showing, and switching tabs rebuilds only the nav and the page.
 - **Save less often.** Today the game saves after every `resolve_event`
   (`game.gd:828`), after every week (`:808`), and on every focus-out
   (`main.gd:59-62`). On web, focus-out means every canvas blur and tab switch.
   - Save once when the event queue empties.
   - On focus-out, save only if something has changed since the last save.
+
+  **Fixed in v0.12.3:** the game saves once the week's events are done (when
+  the queue empties), not after each one. Focus-out saves only if something
+  changed.
 - **Gig-night art is re-rasterised every time it opens.** `stage_art.gd:55-78`
   builds a 1500×570 SVG of about 1000 elements each time the gig modal opens.
   Cache the texture per venue and seed. This is most noticeable on
   single-threaded web.
+
+  **Fixed in v0.12.3:** the last 6 textures are cached by their inputs.
 - **`market()` repeats work.** `game.gd:503-530` calls `has_perk("scout")`
   (a linear search) inside the loop over 200 musicians, and calls
   `value_of()` (which uses `pow`) inside the sort comparator. Hoist both.
+
+  **Fixed in v0.12.3:** the perk check and each musician's value are worked
+  out once.
 - **Small per-draw costs:**
   - `meter.gd:20-35` creates new StyleBoxFlats on every `_draw`;
   - `stage_art.gd:397` sets `custom_minimum_size` inside `_draw`.
+
+  **Fixed in v0.12.3:** meters share their StyleBoxes, and StageArt no
+  longer sets its size in `_draw`.
 
 ### Web & mobile
 - **The Band page overflows on phone XL.** The probe measured 1186 px of
@@ -321,6 +440,14 @@ Calls made by the UI:
   - `gigs_page.gd:99`: unclipped venue names in a 6-column grid;
   - `end_screen.gd:15`;
   - `fans_page.gd:90`.
+
+  **Fixed in v0.12.3:** tag rows wrap (`UI.flow()`), long names end in "…"
+  (`UI.clip()`), and the gear labels wrap. The widest member card now needs
+  456 of the 520 px it gets on a phone at XL, with the "Wants better" chip
+  showing on every card. Also: release chips wrap, the Scene name column
+  narrows on small screens, gig-history venues and fan names and cities
+  clip, the end screen uses 2 columns when narrow, and gifts wrap two to a
+  row in the treat dialog now that they show their effect.
 - **A file removed during a web save sync makes that sync fail.** The web
   monkey logged one `Failed to save IDB file system: undefined`, just after it
   started a new career (`delete_save()`). Godot syncs `user://` to IndexedDB
@@ -328,14 +455,22 @@ Calls made by the UI:
   is deleted before it is copied. The next sync catches up, and the save
   written after the error loaded fine. The only risk is closing the tab in
   that moment. Low priority.
+
+  **Not done:** low priority, as noted. Saving less often makes the window
+  rarer.
 - **Phone browsers get the desktop UI.** `OS.has_feature("mobile")` is false
   on web, so a phone browser gets scale M and focus rings on tap
   (`settings.gd:55`, `ui.gd:44`). Also check `web_android`, `web_ios` or
   `DisplayServer.is_touchscreen_available()`.
+
+  **Fixed in v0.12.3:** `Settings.is_phone()` also checks `web_android` and
+  `web_ios`.
 - **You can't type on a phone browser.**
   `export_presets.cfg:249 html/experimental_virtual_keyboard=false`, so the
   custom band name (`band_name_screen.gd:173`) and custom song title
   (`event_view.gd:465`) can't be typed. Turn it on.
+
+  **Fixed in v0.12.3:** the web export's virtual keyboard is on.
 - **Some information is only in tooltips, which don't exist on touch screens:**
   - genre blurbs and the meaning of the manager's ★ on the band-name screen
     (`band_name_screen.gd:85-91`), at a key decision;
@@ -345,38 +480,64 @@ Calls made by the UI:
 
   Show the selected genre's blurb under the grid, and add the contentment
   value to the button text.
+
+  **Fixed in v0.12.3:** the selected genre's blurb and the meaning of ★ and
+  ♥ are shown under the genre grid, and gift and bonus buttons show the
+  contentment gain. On a touch screen, a tap on anything with a tooltip
+  shows it as a toast (`main.gd`), which covers the fan details, region
+  lists and demo bar.
 - **Three tooltips never show at all** because their control ignores the
   mouse:
   - `charts_page.gd:79-82` (a `UI.label`);
   - `fans_page.gd:269` (Meter forces IGNORE);
   - `city_select.gd:61-62` (a label inside a Button).
+
+  **Fixed in v0.12.3:** `UI.tip()` lets a label take the mouse, a meter with
+  a tooltip does too, and the city button carries the genre tooltip itself.
 - **On short screens the NEXT WEEK block covers a lot of the page.** It is
   250×66 plus the month pill, and on a phone it hides MANAGE BAND and part of
   the stats. Pages do have 110 px of bottom padding, so content can scroll
   clear, but on phones a docked bottom bar would hide less.
+
+  **Fixed in v0.12.3:** on screens under 640 px tall (phones held sideways)
+  NEXT WEEK is docked in a bar under the page.
 - **Portrait phones in a browser** get the UI at about 0.3×, because the
   1280×720 base layout is fitted to a 412 px wide screen. Native builds lock
   landscape; web can't. Show a "rotate your phone" overlay when
   height > width.
+
+  **Fixed in v0.12.3:** a phone browser held upright gets a "Turn your phone
+  sideways" screen.
 - **The layout is fixed when a page is built.** Column counts, the narrow
   top bar and modal widths are read from the viewport size at build time,
   and nothing listens to `size_changed`. Resizing a browser window keeps the
   old layout until the next refresh. Connect
   `get_viewport().size_changed` to `refresh`.
+
+  **Fixed in v0.12.3:** a size change rebuilds the HQ, city and genre
+  layouts, 0.25 s after the last change.
 - **Download size.** The wasm is 39.5 MB raw (10.1 MB gzipped); the pck is
   1.15 MB. Make sure the host serves `.wasm` compressed (itch.io does). A
   custom web template built with an engine build profile (2D only, no 3D,
   physics or navigation) would make it a lot smaller.
+
+  **Not done:** this needs a custom engine web template; nothing in the
+  project can change it.
 - **Closing a browser tab doesn't run the close-time save.** Web gets no
   `WM_CLOSE_REQUEST`, so it relies on the focus-out autosave, and nothing is
   saved when autosave is off. Always save on focus-out on web (after the
   "something changed" check above).
+
+  **Fixed in v0.12.3:** on the web, focus-out saves whenever something has
+  changed, even with autosave off.
 
 ### Other UI bugs
 - **A dismissable modal closes on any mouse button.** `main.gd:105-107`: the
   wheel or a right-click on the dim closes pause, confirm, offer, upgrade and
   genre dialogs. Check `button_index == MOUSE_BUTTON_LEFT`, as
   `recruit_screen.gd:93` does.
+
+  **Fixed in v0.12.3:** only a left click or a tap closes it.
 - **Modals are closed by `null`.** About 20 modals do
   `var m; ...; m = open_modal()`, and their buttons call `close_modal(m)`.
   - A double tap in one frame, or a callback that opens a modal before
@@ -384,18 +545,34 @@ Calls made by the UI:
   - In `EventView._choose` that can resolve an event twice.
 
   Disable the choice buttons on the first press.
+
+  **Fixed in v0.12.3:** `close_modal()` takes the modal's content (or
+  anything inside it) and closes that modal, and buttons pass their content.
+  A modal is hidden as soon as it closes, and a second close returns false,
+  so a double tap can't run a choice twice (event choices, CONTINUE,
+  purchases, the pause menu).
 - **Window minimum size off-centres the window.** `main.gd:47`: the minimum
   size (960×540) is applied after `_fit_window()` centres the window, so on a
   1366×768 screen the window jumps to 960 wide off-centre. Set `min_size`
   before fitting.
+
+  **Fixed in v0.12.3:** the minimum size is set before the window is fitted
+  and centred, and only for desktop windows. On the web it also made Godot
+  draw a 960 px wide screen into a narrower browser canvas, cutting off the
+  right-hand side (found while testing the portrait screen).
 - **Labels are measured before they're in the tree.**
   `band_page.gd:81, 87` and `event_view.gd:448` call `get_line_height()`
   then, so they measure with the default font. Setting the theme as the
   project theme (`gui/theme/custom`) fixes all of them.
+
+  **Fixed in v0.12.3:** they're measured when they enter the tree
+  (`UI.fixed_lines()`); no project theme needed.
 - **Empty states:**
   - the Fans table header shows above "no fans yet" (`fans_page.gd:89-102`);
   - "Nothing yet." in the Inbox is followed by an empty card
     (`inbox_page.gd:7-9`).
+
+  **Fixed in v0.12.3:** neither shows any more.
 
 ---
 
@@ -482,6 +659,10 @@ markers anywhere, and no art is unused except the font above. The OFL
 Replace them with one `U.weighted_index(weights, rng = null)`, which also
 fixes the reproducibility item.
 
+**Partly done in v0.12.3:** `U.weighted_index()` exists and replaces the
+private RNG in events.gd; `_pick_city` now uses running totals. The other
+three are still to merge.
+
 **Game logic:**
 - **Happiness clamp, 20 copies.** `m.happy = clampf(float(m.happy) + d, 0, 100)`
   appears 9 times in game.gd, 9 in events.gd and twice in week_sim.gd. Add
@@ -490,7 +671,8 @@ fixes the reproducibility item.
   `estimate_attendance()` (`game.gd:761`) and `play_gig()`'s walk-in maths
   (`week_sim.gd:496-512`). The copy has already drifted (the Final Tour bug
   above). Make one function that returns the crowd breakdown, and use it in
-  all three.
+  all three. **Partly done in v0.12.3:** the walk-in part is shared
+  (`WeekSim.walk_in_base()`).
 - **Real-people conversion, written twice:** `week_sim.gd:537` and
   `game.gd:705`.
 - **Producer and label share the same studio flow:** the "it" roll, the 5%

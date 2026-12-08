@@ -10,6 +10,12 @@ func go(name: String, a: Dictionary = {}) -> void:
 	main.show_screen(name, a)
 
 
+## Called by main after the window changes size. Screens whose layout
+## depends on the width rebuild it here.
+func on_resize() -> void:
+	pass
+
+
 ## Standard screen header: step pill, big title, subtitle. Returns the VBox.
 func header(title: String, subtitle: String = "", step: String = "", size: int = 60) -> VBoxContainer:
 	var v := UI.vbox(0)

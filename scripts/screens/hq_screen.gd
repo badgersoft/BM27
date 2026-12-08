@@ -22,6 +22,10 @@ var page: Control
 var page_name := "home"
 var next_btn: Button
 var next_sub: Label
+var _next_float: VBoxContainer   # NEXT WEEK floating over the page corner
+var _next_dock: PanelContainer   # ...or docked in a bar under it, on short screens
+var _next_pill: PanelContainer
+var _docked := false
 var _dirty := false
 var _processing := false
 
@@ -54,6 +58,7 @@ func _ready() -> void:
 	nb.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	nb.offset_right = -24
 	nb.offset_bottom = -20
+	_next_float = nb
 	next_btn = UI.button("NEXT WEEK", "next", "Primary", _on_next)
 	next_btn.custom_minimum_size = Vector2(250, 66)
 	next_btn.add_theme_font_size_override("font_size", 34)
@@ -68,9 +73,14 @@ func _ready() -> void:
 	pill.add_theme_stylebox_override("panel", UITheme.box(Color(0.06, 0.06, 0.08, 0.92), 8, UITheme.LINE, 1, 10, 3))
 	pill.add_child(next_sub)
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_next_pill = pill
 	nb.add_child(pill)
 	nb.add_child(next_btn)
 	add_child(nb)
+	_next_dock = UI.panel("Bar")
+	_next_dock.add_child(UI.hbox(16, [UI.spacer()]))
+	_next_dock.visible = false
+	root.add_child(_next_dock)
 	Game.changed.connect(_mark_dirty)
 	refresh()
 	if args.get("welcome", false):
@@ -84,17 +94,32 @@ func _exit_tree() -> void:
 		Game.changed.disconnect(_mark_dirty)
 
 
+## Game state changed: rebuild once at the end of the frame, however many
+## changes there were. While the week's events are being shown the page is
+## behind a modal, so it waits until they're done (_next_event refreshes).
 func _mark_dirty() -> void:
 	if _dirty:
 		return
 	_dirty = true
-	refresh.call_deferred()
+	if not _processing:
+		_flush.call_deferred()
 
 
+func _flush() -> void:
+	if _dirty and not _processing:
+		refresh()
+
+
+func on_resize() -> void:
+	refresh()
+
+
+## Rebuilds everything now (and cancels a pending rebuild).
 func refresh() -> void:
 	_dirty = false
 	if not is_inside_tree():
 		return
+	_place_next()
 	_build_top()
 	_build_nav()
 	_build_page()
@@ -110,7 +135,13 @@ func open_page(name: String) -> void:
 				break
 	page_name = name
 	page_scroll.scroll_vertical = 0
-	refresh()
+	# Switching tabs doesn't change the top bar; skip it unless it's stale.
+	if _dirty:
+		refresh()
+		return
+	_build_nav()
+	_build_page()
+	_update_next()
 
 
 # ----------------------------------------------------------------- top bar
@@ -206,12 +237,38 @@ func _build_page() -> void:
 	page.set("hq", self)
 	page.set("main", main)
 	page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var m := UI.margin(page, 24, 20, 24, 110)
+	# Room to scroll the page clear of a floating NEXT WEEK button.
+	var m := UI.margin(page, 24, 20, 24, 24 if _docked else 110)
 	m.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	page_scroll.add_child(m)
 	page.call("build")
 	page = m
 	(func(): page_scroll.scroll_vertical = keep).call_deferred()
+
+
+## On short screens (phones held sideways) the floating NEXT WEEK block
+## would cover a good part of the page, so it moves into a bar at the bottom.
+func _place_next() -> void:
+	var dock := get_viewport_rect().size.y < 640.0
+	if dock == _docked and next_btn.get_parent() != null:
+		return
+	_docked = dock
+	var row: HBoxContainer = _next_dock.get_child(0)
+	for n in [_next_pill, next_btn]:
+		n.get_parent().remove_child(n)
+	if dock:
+		_next_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(_next_pill)
+		row.add_child(next_btn)
+		next_btn.custom_minimum_size = Vector2(210, 52)
+		next_btn.add_theme_font_size_override("font_size", 28)
+	else:
+		_next_float.add_child(_next_pill)
+		_next_float.add_child(next_btn)
+		next_btn.custom_minimum_size = Vector2(250, 66)
+		next_btn.add_theme_font_size_override("font_size", 34)
+	_next_dock.visible = dock
+	_next_float.visible = not dock
 
 
 func _update_next() -> void:
@@ -278,11 +335,11 @@ func _next_event() -> void:
 		_processing = false
 		go("end")
 		return
-	if not Game.has_events():
+	var ev := Game.pop_event()
+	if ev.is_empty():
 		_processing = false
 		refresh()
 		return
-	var ev := Game.pop_event()
 	EventView.present(main, ev, _next_event)
 
 
@@ -293,29 +350,30 @@ func _welcome() -> void:
 	v.add_child(UI.label("THE BAND IS BORN", "Caps", UITheme.ACCENT))
 	v.add_child(UI.label(Game.band_name, "H1"))
 	v.add_child(UI.rich("Welcome to HQ. Each week, pick what the band focuses on, then press [b]NEXT WEEK[/b].\n\n[color=#ffc53d]•[/color] Book a gig from the [b]Gigs[/b] page every month.\n[color=#ffc53d]•[/color] Keep an eye on contentment on the [b]Band[/b] page.\n[color=#ffc53d]•[/color] Busk or promote early on to find your first listeners. Short of cash? Do [b]Odd Jobs[/b] for tips.\n\nYour mum has already bought a T-shirt. Let's get famous."))
-	var m: Control
-	var b := UI.button("LET'S GO", "play", "Primary", func(): main.close_modal(m))
+	var b := UI.button("LET'S GO", "play", "Primary", func(): main.close_modal(v))
 	v.add_child(b)
-	m = main.open_modal(v, 620, true)
+	main.open_modal(v, 620, true)
 
 
 func _pause_menu() -> void:
 	var v := UI.vbox(12)
 	v.add_child(UI.label("PAUSED", "H2"))
 	v.add_child(UI.label("Band Manager 27 · v%s" % U.version(), "Small", UITheme.DIM))
-	var m: Control
-	v.add_child(UI.button("RESUME", "play", "Gold", func(): main.close_modal(m)))
+	v.add_child(UI.button("RESUME", "play", "Gold", func(): main.close_modal(v)))
 	v.add_child(UI.button("SAVE GAME", "save", "", func():
+		if not main.close_modal(v):
+			return
 		Game.save_game()
-		main.show_toast("Game saved.", "good")
-		main.close_modal(m)))
+		main.show_toast("Game saved.", "good")))
 	v.add_child(UI.button("HOW TO PLAY", "info", "", func():
-		main.close_modal(m)
-		_how_to_play()))
+		if main.close_modal(v):
+			_how_to_play()))
 	v.add_child(UI.button("SAVE & QUIT TO MENU", "exit", "", func():
+		if not main.close_modal(v):
+			return
 		Game.quit_to_menu()
 		go("menu")))
-	m = main.open_modal(v, 420, true)
+	main.open_modal(v, 420, true)
 
 
 func _how_to_play() -> void:
@@ -324,9 +382,8 @@ func _how_to_play() -> void:
 	for s in preload("res://scripts/screens/info_screen.gd").SECTIONS.slice(1, 8):
 		v.add_child(UI.icon_label(s[0], s[1], UITheme.GOLD, "Strong", 18))
 		v.add_child(UI.label(s[2], "BodyMuted", null, true))
-	var m: Control
-	v.add_child(UI.button("GOT IT", "check", "Gold", func(): main.close_modal(m)))
-	m = main.open_modal(v, 700, true)
+	v.add_child(UI.button("GOT IT", "check", "Gold", func(): main.close_modal(v)))
+	main.open_modal(v, 700, true)
 
 
 func on_back() -> void:

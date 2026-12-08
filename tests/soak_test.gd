@@ -224,6 +224,8 @@ func _chaos_week(seen: Dictionary) -> void:
 	while Game.has_events() and guard < 50:
 		guard += 1
 		var ev: Dictionary = Game.pop_event()
+		if ev.is_empty():
+			break
 		seen[ev.type] = int(seen.get(ev.type, 0)) + 1
 		_chaos_event(ev)
 	if guard >= 50:

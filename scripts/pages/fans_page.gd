@@ -92,27 +92,31 @@ func _top_fans(pub: Public) -> Control:
 	grid.add_theme_constant_override("v_separation", 8)
 	for h in ["#", "NAME", "", "FAN FOR", "FROM", "LOVE"]:
 		grid.add_child(UI.label(h, "Caps"))
-	c[1].add_child(grid)
 	var real := pub.real_fans()
 	if real <= TOP_FAN_MIN:
 		var empty := UI.vbox(4)
 		empty.add_child(UI.icon_label("heart", "You don't have any real fans yet", UITheme.MUTED, "Title", 20))
 		empty.add_child(UI.label("The table fills up once more than %d people count themselves as real fans (%d so far). Great gigs are the quickest way to win them." % [TOP_FAN_MIN, real], "BodyMuted", null, true))
 		c[1].add_child(empty)
+		grid.queue_free()   # no table header over an empty table
 		return c[0]
+	c[1].add_child(grid)
 	var fans := pub.top_fans(TOP_FAN_MIN)
 	for i in fans.size():
 		var f: Dictionary = fans[i]
 		var t := int(f.tier)
 		grid.add_child(UI.label(str(i + 1), "Strong", UITheme.GOLD if i < 3 else UITheme.MUTED))
-		var nm := UI.label(f.name, "Strong")
+		var nm := UI.clip(UI.label(f.name, "Strong"))
+		nm.custom_minimum_size.x = 100
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nm.tooltip_text = "Age %d · loves %s and %s · gig-goer %d · loyalty %d · variance %d" % [f.age, Data.genre_name(f.fav), Data.genre_name(f.second), f.gig, f.loyalty, f.variance]
-		nm.mouse_filter = Control.MOUSE_FILTER_PASS
+		UI.tip(nm, "Age %d · loves %s and %s · gig-goer %d · loyalty %d · variance %d" % [f.age, Data.genre_name(f.fav), Data.genre_name(f.second), f.gig, f.loyalty, f.variance])
 		grid.add_child(nm)
 		grid.add_child(UI.chip(Public.TIER_NAMES[t], TIER_COLORS[t], t == Public.SUPER))
 		grid.add_child(UI.label(_months(int(f.months)), "Body"))
-		grid.add_child(UI.label(f.city, "Body", UITheme.MUTED))
+		var fc := UI.clip(UI.label(f.city, "Body", UITheme.MUTED))
+		fc.custom_minimum_size.x = 80
+		fc.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # shares spare width with the names
+		grid.add_child(fc)
 		var love := UI.hbox(8)
 		var m := UI.meter(float(f.fanatic) / 100.0, TIER_COLORS[t], 6.0)
 		m.custom_minimum_size.x = 80

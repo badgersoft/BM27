@@ -94,9 +94,7 @@ static func market_row(m: Dictionary, action: Callable, replacing: Dictionary = 
 		nm.add_child(tb)
 	id.add_child(nm)
 	# Wraps on narrow screens instead of pushing the row wider.
-	var tags := HFlowContainer.new()
-	tags.add_theme_constant_override("h_separation", 8)
-	tags.add_theme_constant_override("v_separation", 4)
+	var tags := UI.flow()
 	tags.add_child(UI.label("Age %d" % int(m.age), "Small"))
 	tags.add_child(UI.genre_pair(m))
 	tags.add_child(UI.chip(Game.temperament_word(int(m.ease)), UITheme.MUTED))
@@ -175,12 +173,12 @@ static func open_offer(main: Control, m: Dictionary, on_done: Callable) -> void:
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
-	var modal: Control
 	for pct in [100, 90, 80, 70, 60, 50]:
 		var amt := roundf(value * pct / 100.0 / 10.0) * 10.0
 		var b := UI.button("%d%%  ·  %s" % [pct, U.money(amt)], "", "Gold" if pct == 100 else "", func():
+			if not main.close_modal(v):
+				return
 			var res := Game.make_offer(m.id, amt)
-			main.close_modal(modal)
 			main.show_toast(res.text, "good" if res.ok else "bad")
 			on_done.call(res.ok))
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -190,6 +188,6 @@ static func open_offer(main: Control, m: Dictionary, on_done: Callable) -> void:
 	var row := UI.hbox(10)
 	row.add_child(UI.label("Lowball offers risk them refusing to talk for a few weeks.", "Small", UITheme.DIM, true))
 	row.get_child(0).size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(UI.button("Walk away", "x", "Ghost", func(): main.close_modal(modal)))
+	row.add_child(UI.button("Walk away", "x", "Ghost", func(): main.close_modal(v)))
 	v.add_child(row)
-	modal = main.open_modal(v, 680, true)
+	main.open_modal(v, 680, true)

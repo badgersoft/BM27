@@ -52,8 +52,14 @@ func save_settings() -> void:
 
 ## Phones get slightly bigger UI by default so buttons stay thumb-friendly.
 func _default_scale_for_device() -> void:
-	if OS.has_feature("mobile"):
+	if is_phone():
 		ui_scale_idx = 2
+
+
+## A phone or tablet, as an app or in a browser ("mobile" is false on the
+## web, whatever the device).
+static func is_phone() -> bool:
+	return OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 
 
 func apply() -> void:
@@ -62,9 +68,14 @@ func apply() -> void:
 		tree.root.content_scale_factor = UI_SCALES[clampi(ui_scale_idx, 0, UI_SCALES.size() - 1)]
 
 
+## The difficulty in play: the career's own once one is running.
+func level() -> int:
+	return clampi(Game.difficulty if Game.active else difficulty, 0, 2)
+
+
 func income_mult() -> float:
-	return [1.25, 1.0, 0.85][clampi(difficulty, 0, 2)]
+	return [1.25, 1.0, 0.85][level()]
 
 
 func decay_mult() -> float:
-	return [0.7, 1.0, 1.3][clampi(difficulty, 0, 2)]
+	return [0.7, 1.0, 1.3][level()]

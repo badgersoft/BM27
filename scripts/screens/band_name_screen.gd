@@ -5,6 +5,7 @@ var genre := ""
 var names: Array = []
 var chosen := ""
 var genre_grid: GridContainer
+var genre_note: Label
 var names_box: GridContainer
 var name_edit: LineEdit
 var preview: Label
@@ -36,6 +37,9 @@ func _ready() -> void:
 	genre_grid.add_theme_constant_override("h_separation", 8)
 	genre_grid.add_theme_constant_override("v_separation", 8)
 	gc[1].add_child(genre_grid)
+	# What the tooltips say, on screen: touch screens have no tooltips.
+	genre_note = UI.label("", "BodyMuted", null, true)
+	gc[1].add_child(genre_note)
 	body.add_child(gc[0])
 	var nc: Array = UI.card("Band name", "flag", "Card", UITheme.GOLD)
 	names_box = GridContainer.new()
@@ -74,9 +78,14 @@ func _ready() -> void:
 	_build_names()
 
 
+func on_resize() -> void:
+	genre_grid.columns = 6 if get_viewport_rect().size.x >= 1200 else 4
+
+
 func _build_genres() -> void:
 	UI.clear(genre_grid)
 	var mg: Dictionary = Game.manager()
+	var any_fans := false
 	for g in Data.genres:
 		var fans := Game.members().filter(func(m): return Game.genre_match(m, g.id) > 0).size()
 		var txt: String = g.name
@@ -86,12 +95,20 @@ func _build_genres() -> void:
 		if mg.genre == g.id:
 			tip += "\n%s's favourite genre (+performance)." % mg.short
 		if fans > 0:
+			any_fans = true
 			tip += "\n%d of your band love this." % fans
 			b.text = "%s  ♥%d" % [txt, fans]
 		b.tooltip_text = tip
 		if g.id != genre:
 			b.add_theme_color_override("icon_normal_color", Color(g.color))
 		genre_grid.add_child(b)
+	var sel := Data.genre(genre)
+	var note: String = "%s: %s" % [sel.name, sel.blurb]
+	var mg_name := Data.genre_name(mg.genre)
+	note += "\n★ %s is %s's favourite genre: playing it lifts performance." % [mg_name, mg.short]
+	if any_fans:
+		note += " ♥ is how many of your band love that genre."
+	genre_note.text = note
 
 
 func _build_names() -> void:

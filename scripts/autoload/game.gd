@@ -65,6 +65,8 @@ var queue: Array = []
 ## The event on screen: out of the queue but not finished with yet. It is
 ## saved at the front of the queue, so quitting mid-choice doesn't lose it.
 var current_event: Dictionary = {}
+## Something has changed since the last save (so a focus-out has to save).
+var _unsaved := false
 var report: Dictionary = {}
 var stats: Dictionary = {}
 var flags: Dictionary = {}
@@ -74,9 +76,17 @@ var used_titles: Array = []
 var game_over := false
 var end_reason := ""
 var next_uid := 1
+## The career's difficulty (Settings.DIFFICULTY_NAMES), fixed when it starts.
+## The setting only picks the difficulty of the next new career.
+var difficulty := 1
 
 
 # =================================================================== setup
+
+func _ready() -> void:
+	# Anything that changes what the UI shows changes what a save holds.
+	changed.connect(func(): _unsaved = true)
+
 
 func new_game() -> void:
 	active = true
@@ -114,17 +124,15 @@ func new_game() -> void:
 	queue = []
 	current_event = {}
 	report = {}
-	stats = {"earned": 0.0, "spent": 0.0, "gigs": 0, "best_rating": 0.0, "peak_fame": 0.0, "best_nat": 0,
-		"best_album": 0, "interviews": 0, "hired": 0, "best_venue": -1, "total_attendance": 0}
-	flags = {"top20_since_album": 0, "albums": 0, "doc_done": false, "film_done": false, "final_tour_start": -1,
-		"famous_weeks": 0, "last_release_week": -99, "last_producer_week": -99, "last_label_week": -99,
-		"last_star_week": -99, "pending_album": {}, "final_tour_gigs": 0, "fatigue": 0.0}
+	stats = STAT_DEFAULTS.duplicate(true)
+	flags = FLAG_DEFAULTS.duplicate(true)
 	last_gig_rating = 0.0
 	last_gig_week = -99
 	used_titles = []
 	game_over = false
 	end_reason = ""
 	next_uid = 1
+	difficulty = Settings.difficulty
 	chart_records = {}
 	rivals = []
 	for r in BandData.RIVALS:
@@ -474,6 +482,7 @@ func spend(amount: float, what: String = "") -> bool:
 		return false
 	funds -= amount
 	stats.spent = float(stats.spent) + amount
+	_unsaved = true
 	return true
 
 
@@ -482,6 +491,7 @@ func earn(amount: float) -> void:
 		return
 	funds += amount
 	stats.earned = float(stats.earned) + amount
+	_unsaved = true
 
 
 func gear_price(cost: float) -> float:
@@ -512,28 +522,31 @@ func market(role: String) -> Array:
 	var month: int = U.date(week).month_idx
 	var affordable: Array = []
 	var dreams: Array = []
-	var cap := 9 if has_perk("scout") else 7
+	var scout := has_perk("scout")
+	var cap := 9 if scout else 7
+	# Availability rotates monthly: not everyone is looking for a band.
+	var avail_pct := 82 if scout else 70
+	var val := {}   # id -> value, worked out once (it uses pow)
 	for id in musicians:
 		var m: Dictionary = musicians[id]
 		if m.role != role or m.status != "free" or bool(m.grudge):
 			continue
 		if int(m.tier) > 0 and f < float(m.min_fame):
 			continue
-		# Availability rotates monthly: not everyone is looking for a band.
-		var avail_pct := 82 if has_perk("scout") else 70
 		if absi(hash(str(id) + ":" + str(month))) % 100 >= avail_pct:
 			continue
 		var v := value_of(m)
+		val[id] = v
 		if v <= funds:
 			affordable.append(m)
 		else:
 			dreams.append(m)
-	affordable.sort_custom(func(a, b): return value_of(a) > value_of(b) if value_of(a) != value_of(b) else float(a.skill) > float(b.skill))
-	dreams.sort_custom(func(a, b): return value_of(a) < value_of(b))
+	affordable.sort_custom(func(a, b): return val[a.id] > val[b.id] if val[a.id] != val[b.id] else float(a.skill) > float(b.skill))
+	dreams.sort_custom(func(a, b): return val[a.id] < val[b.id])
 	# At most two free hopefuls, so a tight budget still shows the best paid
 	# players it can stretch to.
-	var paid: Array = affordable.filter(func(m): return value_of(m) > 0)
-	var free: Array = affordable.filter(func(m): return value_of(m) == 0)
+	var paid: Array = affordable.filter(func(m): return val[m.id] > 0)
+	var free: Array = affordable.filter(func(m): return val[m.id] == 0)
 	var out: Array = paid.slice(0, cap - mini(2, free.size())) + free.slice(0, 2)
 	# Make sure a free hopeful is always available so nobody gets stuck.
 	if not out.any(func(m): return value_of(m) == 0):
@@ -771,7 +784,7 @@ func estimate_attendance(idx: int) -> Vector2i:
 	var crowd := public.gig_crowd(c, WeekSim.travel_factor(v.tier), is_final_tour(), true)
 	var expected: float = public.real_of(crowd.counts).total
 	var w := WeekSim.walkin_range(v.tier)
-	var walk := float(v.cap) * trend() * WeekSim.city_walk_factor(c)
+	var walk := WeekSim.walk_in_base(v.cap, c, is_final_tour())
 	var lo := expected * 0.8 + walk * w.x
 	var hi := expected * 1.2 + walk * w.y
 	return Vector2i(int(minf(lo, v.cap)), int(minf(hi, v.cap)))
@@ -811,9 +824,19 @@ func advance_week() -> void:
 	if not can_advance():
 		return
 	WeekSim.run()
-	if Settings.autosave and not game_over:
-		save_game()
 	changed.emit()
+	autosave_if_idle()
+
+
+## Autosaves once the week's events are all dealt with, rather than after
+## every one (each save takes 20-80 ms late in a career).
+func autosave_if_idle() -> void:
+	if Settings.autosave and active and not game_over and _unsaved and queue.is_empty() and current_event.is_empty():
+		save_game()
+
+
+func has_unsaved_changes() -> bool:
+	return _unsaved and active and is_formed() and not game_over
 
 
 func has_events() -> bool:
@@ -821,12 +844,18 @@ func has_events() -> bool:
 
 
 ## Takes the next event to show. It stays the current event (and in the
-## save) until it is resolved or finish_event() is called.
+## save) until it is resolved or finish_event() is called. Events that no
+## longer make sense (see Events.still_valid) are dropped.
 func pop_event() -> Dictionary:
-	if queue.is_empty():
-		current_event = {}
-		return {}
-	current_event = queue.pop_front()
+	current_event = {}
+	_unsaved = true
+	while not queue.is_empty():
+		var ev: Dictionary = queue.pop_front()
+		if Events.still_valid(ev):
+			current_event = ev
+			break
+	if current_event.is_empty():
+		autosave_if_idle()   # the week's events are done
 	return current_event
 
 
@@ -841,10 +870,11 @@ func finish_event() -> void:
 func resolve_event(ev: Dictionary, choice: Variant) -> Dictionary:
 	# Done with it before resolving: the save below must not bring it back.
 	current_event = {}
+	if ev.is_empty():
+		return {}
 	var res := Events.resolve(ev, choice)
 	changed.emit()
-	if Settings.autosave and active and not game_over:
-		save_game()
+	autosave_if_idle()
 	return res
 
 
@@ -863,7 +893,7 @@ func legacy_score() -> int:
 	s += sqrt(maxf(0.0, float(stats.earned))) * 4.0
 	s += band_age() * 10.0
 	if int(stats.best_nat) > 0:
-		s += (41 - int(stats.best_nat)) * 60.0
+		s += maxi(0, Charts.NAT_SIZE + 1 - int(stats.best_nat)) * 60.0
 	s += int(flags.albums) * 800.0
 	if end_reason == "retired":
 		s *= 1.25
@@ -876,6 +906,7 @@ func _record_hall_of_fame() -> void:
 		"band": band_name, "manager": manager().short if manager_id != "" else "?", "genre": Data.genre_name(genre),
 		"weeks": band_age(), "peak_fame": int(stats.peak_fame), "earned": float(stats.earned),
 		"best_nat": int(stats.best_nat), "albums": int(flags.albums), "ending": end_reason, "score": legacy_score(),
+		"difficulty": Settings.DIFFICULTY_NAMES[clampi(difficulty, 0, 2)],
 	})
 	list.sort_custom(func(a, b): return int(a.score) > int(b.score))
 	if list.size() > 10:
@@ -897,12 +928,20 @@ func load_hall_of_fame() -> Array:
 
 # ================================================================ save/load
 
+## What a new career's stats and flags start at. Loading an older save fills
+## in any key it's missing with these (a missing "final_tour_start" must not
+## read as "on tour since week 0").
+const STAT_DEFAULTS := {"earned": 0.0, "spent": 0.0, "gigs": 0, "best_rating": 0.0, "peak_fame": 0.0, "best_nat": 0,
+	"best_album": 0, "interviews": 0, "hired": 0, "best_venue": -1, "total_attendance": 0}
+const FLAG_DEFAULTS := {"top20_since_album": 0, "albums": 0, "doc_done": false, "film_done": false, "final_tour_start": -1,
+	"famous_weeks": 0, "last_release_week": -99, "last_producer_week": -99, "last_label_week": -99,
+	"last_star_week": -99, "pending_album": {}, "final_tour_gigs": 0, "fatigue": 0.0}
 const SAVE_KEYS := ["week", "manager_id", "manager_choices", "funds", "band_name", "genre", "musicians", "lineup",
 	"practice_idx", "focus", "base_city", "buzz", "peak_reach", "formed_week", "demos", "demo_progress",
 	"gig_offers", "gig_cities", "gig_city", "gig_booked", "gig_month", "gig_skipped", "gig_history", "releases", "chart_nat", "chart_local",
 	"chart_album", "chart_records", "rivals", "trends", "inbox", "queue", "report", "stats", "flags", "last_gig_rating",
-	"last_gig_week", "used_titles", "next_uid"]
-const INT_KEYS := ["week", "practice_idx", "formed_week", "gig_booked", "gig_month", "last_gig_week", "next_uid",
+	"last_gig_week", "used_titles", "next_uid", "difficulty"]
+const INT_KEYS := ["week", "practice_idx", "formed_week", "gig_booked", "gig_month", "last_gig_week", "next_uid", "difficulty",
 	"base_city", "gig_city"]
 
 
@@ -922,29 +961,33 @@ func save_game() -> void:
 	if not current_event.is_empty():
 		d.queue = [current_event] + queue
 	d["public"] = public.to_dict()
-	_write_save(d)
+	d["table_ids"] = {"gigs": Data.gigs.map(func(r): return r.id), "practice": Data.practice.map(func(r): return r.id)}
+	if _write_save(d):
+		_unsaved = false
 
 
 ## Writes to a temp file first and only then swaps it in, so a save that is
 ## cut short (app killed, battery, tab closed) can't replace a good one.
 ## The previous save is kept as a backup.
-func _write_save(d: Dictionary) -> void:
+func _write_save(d: Dictionary) -> bool:
 	var tmp := SAVE_PATH + ".tmp"
 	var f := FileAccess.open_compressed(tmp, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
-		return
+		return false
 	f.store_var(d)
 	var ok := f.get_error() == OK
 	f.close()
 	if not ok:
 		_remove_file(tmp)
-		return
+		return false
 	var bak := SAVE_PATH + ".bak"
 	if FileAccess.file_exists(SAVE_PATH):
 		_remove_file(bak)
 		DirAccess.rename_absolute(_abs(SAVE_PATH), _abs(bak))
-	if DirAccess.rename_absolute(_abs(tmp), _abs(SAVE_PATH)) == OK:
-		_remove_file(OLD_SAVE_PATH)
+	if DirAccess.rename_absolute(_abs(tmp), _abs(SAVE_PATH)) != OK:
+		return false
+	_remove_file(OLD_SAVE_PATH)
+	return true
 
 
 ## Loads the save, or its backup if the save is damaged, or an old JSON save.
@@ -980,6 +1023,8 @@ func _apply_save(d: Variant) -> bool:
 	if not pub.from_dict(d.public):
 		return false
 	public = pub
+	# Saves from before difficulty was kept with the career take the current setting.
+	difficulty = Settings.difficulty
 	for k in SAVE_KEYS:
 		if not d.has(k):
 			continue
@@ -1002,17 +1047,73 @@ func _apply_save(d: Variant) -> bool:
 	for r in rivals:
 		if r.has("city"):
 			r.city = int(r.city)
-	for key in ["gigs", "best_nat", "best_album", "interviews", "hired", "best_venue", "total_attendance"]:
-		stats[key] = int(stats.get(key, 0))
-	for key in ["top20_since_album", "albums", "famous_weeks", "last_release_week", "last_producer_week",
-			"last_label_week", "last_star_week", "final_tour_start", "final_tour_gigs"]:
-		flags[key] = int(flags.get(key, 0))
+	_fill_defaults(stats, STAT_DEFAULTS)
+	_fill_defaults(flags, FLAG_DEFAULTS)
+	_remap_tables(d.get("table_ids", {}))
+	_unsaved = false
 	current_event = {}
 	active = true
 	game_over = false
 	end_reason = ""
 	changed.emit()
 	return true
+
+
+## Gig venues and rehearsal rooms are kept by their position in the list
+## (which is also their rank). Saves record the order of ids, so if an
+## update adds or removes one, saved positions are moved to the same venue.
+func _remap_tables(saved: Dictionary) -> void:
+	var gm := _index_map(saved.get("gigs", []), Data.gigs)
+	if not gm.is_empty():
+		var offers: Array = []
+		for i in gig_offers:
+			var n: int = gm.get(int(i), -1)
+			if n >= 0 and not n in offers:
+				offers.append(n)
+		gig_offers = offers
+		var cities := {}
+		for k in gig_cities:
+			cities[str(gm.get(int(k), -1))] = gig_cities[k]
+		gig_cities = cities
+		if gig_booked >= 0:
+			gig_booked = gm.get(gig_booked, -1)
+		if int(stats.best_venue) >= 0:
+			stats.best_venue = gm.get(int(stats.best_venue), -1)
+		for g in gig_history:
+			g.venue = gm.get(int(g.venue), 0)
+		for ev in queue:
+			if ev.type == "gig":
+				ev.gig.venue = gm.get(int(ev.gig.venue), 0)
+	var pm := _index_map(saved.get("practice", []), Data.practice)
+	if not pm.is_empty():
+		practice_idx = pm.get(practice_idx, 0)
+
+
+## Old position -> new position for a table whose order changed ({} if it
+## didn't). A row that was removed maps to the nearest one below it.
+func _index_map(old_ids: Array, table: Array) -> Dictionary:
+	var now: Array = table.map(func(r): return r.id)
+	if old_ids.is_empty() or old_ids == now:
+		return {}
+	var map := {}
+	var last := 0
+	for i in old_ids.size():
+		var j := now.find(old_ids[i])
+		if j >= 0:
+			last = j
+		map[i] = j if j >= 0 else last
+	return map
+
+
+## Adds any key an older save doesn't have, with its default, and turns
+## numbers back into ints where the default is an int (old JSON saves).
+func _fill_defaults(d: Dictionary, defaults: Dictionary) -> void:
+	for key in defaults:
+		var def: Variant = defaults[key]
+		if not d.has(key):
+			d[key] = def.duplicate(true) if def is Dictionary or def is Array else def
+		elif def is int:
+			d[key] = int(d[key])
 
 
 func delete_save() -> void:

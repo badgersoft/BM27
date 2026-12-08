@@ -22,9 +22,14 @@ func _ready() -> void:
 
 func _build() -> void:
 	UI.clear(body)
-	body.add_child(_row("Difficulty", "Chilled pays better and fans are more forgiving. Hardcore is for veterans.", "target",
+	var diff_note := "Chilled pays better and fans are more forgiving. Hardcore is for veterans."
+	if Game.active and Game.is_formed():
+		diff_note += " This career stays on %s; a change applies to your next one." % Settings.DIFFICULTY_NAMES[Game.difficulty]
+	body.add_child(_row("Difficulty", diff_note, "target",
 		_segmented(Settings.DIFFICULTY_NAMES, Settings.difficulty, func(i):
 			Settings.difficulty = i
+			if Game.active and not Game.is_formed():
+				Game.difficulty = i   # still setting up: this is the new career
 			_save())))
 	body.add_child(_row("Interface size", "Make everything bigger or smaller. Handy on phones and tablets.", "eye",
 		_segmented(["S", "M", "L", "XL"], Settings.ui_scale_idx, func(i):

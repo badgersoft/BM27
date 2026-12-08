@@ -3,23 +3,26 @@ extends RefCounted
 ## Press, radio, TV, producers, record labels, newspapers and random events.
 
 ## Interview outlets. fame = minimum fame to be asked. reach = listener gain scale.
-## fee = what they pay (big shows pay appearance fees).
+## fee = what they pay (big shows pay appearance fees). scope = who hears it:
+## local (your city), region (your home region) or reach (wherever you've spread to).
+## Saved events refer to outlets, producers, labels and events by id, so new
+## rows can go anywhere in these lists.
 const OUTLETS := [
-	{"name": "St. Agnes School Gazette", "kind": "School newspaper", "fame": 0, "reach": 6, "fee": 0, "icon": "news"},
-	{"name": "The Parish Pump Newsletter", "kind": "Village newsletter", "fame": 0, "reach": 8, "fee": 0, "icon": "news"},
-	{"name": "BURP FM ({city} Uni Radio)", "kind": "Student radio", "fame": 6, "reach": 25, "fee": 0, "icon": "radio"},
-	{"name": "Sniffin' Glue Again", "kind": "Photocopied fanzine", "fame": 8, "reach": 30, "fee": 0, "icon": "news"},
-	{"name": "The {city} Echo", "kind": "Local newspaper", "fame": 14, "reach": 90, "fee": 0, "icon": "news"},
-	{"name": "Radio {city}", "kind": "Local radio", "fame": 18, "reach": 160, "fee": 50, "icon": "radio"},
-	{"name": "{region} Tonight", "kind": "Regional TV news", "fame": 28, "reach": 600, "fee": 150, "icon": "film"},
-	{"name": "Kerplang! Magazine", "kind": "Rock magazine", "fame": 36, "reach": 1800, "fee": 300, "icon": "news"},
-	{"name": "NMEh", "kind": "Music weekly", "fame": 42, "reach": 3500, "fee": 500, "icon": "news"},
-	{"name": "Que? Magazine", "kind": "Monthly music magazine", "fame": 50, "reach": 7000, "fee": 1000, "icon": "news"},
-	{"name": "Radio Won Breakfast Show", "kind": "National radio", "fame": 58, "reach": 12000, "fee": 2000, "icon": "radio"},
-	{"name": "Sooner... with Jools Hollandaise", "kind": "TV music show", "fame": 66, "reach": 22000, "fee": 5000, "icon": "film"},
-	{"name": "Top of the Plops", "kind": "Chart TV show", "fame": 74, "reach": 35000, "fee": 10000, "icon": "film"},
-	{"name": "Rolling Scone Magazine (Cover)", "kind": "Global magazine", "fame": 82, "reach": 55000, "fee": 25000, "icon": "news"},
-	{"name": "MTV-ish Unplugged-ish", "kind": "Global TV special", "fame": 88, "reach": 90000, "fee": 60000, "icon": "film"},
+	{"id": "school_gazette", "scope": "local", "name": "St. Agnes School Gazette", "kind": "School newspaper", "fame": 0, "reach": 6, "fee": 0, "icon": "news"},
+	{"id": "parish_pump", "scope": "local", "name": "The Parish Pump Newsletter", "kind": "Village newsletter", "fame": 0, "reach": 8, "fee": 0, "icon": "news"},
+	{"id": "burp_fm", "scope": "local", "name": "BURP FM ({city} Uni Radio)", "kind": "Student radio", "fame": 6, "reach": 25, "fee": 0, "icon": "radio"},
+	{"id": "sniffin_glue", "scope": "local", "name": "Sniffin' Glue Again", "kind": "Photocopied fanzine", "fame": 8, "reach": 30, "fee": 0, "icon": "news"},
+	{"id": "echo", "scope": "local", "name": "The {city} Echo", "kind": "Local newspaper", "fame": 14, "reach": 90, "fee": 0, "icon": "news"},
+	{"id": "radio_city", "scope": "local", "name": "Radio {city}", "kind": "Local radio", "fame": 18, "reach": 160, "fee": 50, "icon": "radio"},
+	{"id": "region_tonight", "scope": "region", "name": "{region} Tonight", "kind": "Regional TV news", "fame": 28, "reach": 600, "fee": 150, "icon": "film"},
+	{"id": "kerplang", "scope": "reach", "name": "Kerplang! Magazine", "kind": "Rock magazine", "fame": 36, "reach": 1800, "fee": 300, "icon": "news"},
+	{"id": "nmeh", "scope": "reach", "name": "NMEh", "kind": "Music weekly", "fame": 42, "reach": 3500, "fee": 500, "icon": "news"},
+	{"id": "que", "scope": "reach", "name": "Que? Magazine", "kind": "Monthly music magazine", "fame": 50, "reach": 7000, "fee": 1000, "icon": "news"},
+	{"id": "radio_won", "scope": "reach", "name": "Radio Won Breakfast Show", "kind": "National radio", "fame": 58, "reach": 12000, "fee": 2000, "icon": "radio"},
+	{"id": "sooner", "scope": "reach", "name": "Sooner... with Jools Hollandaise", "kind": "TV music show", "fame": 66, "reach": 22000, "fee": 5000, "icon": "film"},
+	{"id": "plops", "scope": "reach", "name": "Top of the Plops", "kind": "Chart TV show", "fame": 74, "reach": 35000, "fee": 10000, "icon": "film"},
+	{"id": "rolling_scone", "scope": "reach", "name": "Rolling Scone Magazine (Cover)", "kind": "Global magazine", "fame": 82, "reach": 55000, "fee": 25000, "icon": "news"},
+	{"id": "unplugged", "scope": "reach", "name": "MTV-ish Unplugged-ish", "kind": "Global TV special", "fame": 88, "reach": 90000, "fee": 60000, "icon": "film"},
 ]
 
 const TONES := [
@@ -49,30 +52,30 @@ const TONE_RESULTS := {
 
 ## Record producers. fame = minimum fame before they'll take your call.
 const PRODUCERS := [
-	{"name": "Kev from the Carpet Warehouse", "fee": 120, "quality": 18, "fame": 0, "desc": "Records in the stockroom. Uses a laptop he won in a raffle."},
-	{"name": "DJ Uncle Barry", "fee": 250, "quality": 28, "fame": 0, "desc": "Does weddings. Adds an airhorn to everything."},
-	{"name": "Gaz \"Two Laptops\" Pritchard", "fee": 500, "quality": 38, "fame": 6, "desc": "Two laptops. Neither has ever crashed. Allegedly."},
-	{"name": "Sandra at the Old Chapel Studio", "fee": 1000, "quality": 48, "fame": 12, "desc": "Warm valve sound, warmer cups of tea."},
-	{"name": "Puddle", "fee": 3500, "quality": 60, "fame": 22, "desc": "Single-name producer. Moody. Makes things sound enormous."},
-	{"name": "Steve Albino", "fee": 9000, "quality": 72, "fame": 32, "desc": "Records everything live. Calls producers 'parasites'. Brilliant."},
-	{"name": "Butch Vague", "fee": 20000, "quality": 80, "fame": 42, "desc": "Not entirely sure what he does, but the records go platinum."},
-	{"name": "Dave Fridge", "fee": 40000, "quality": 85, "fame": 52, "desc": "Keeps everything very, very cool."},
-	{"name": "Nigel Goodrich", "fee": 80000, "quality": 90, "fame": 60, "desc": "Turns knobs nobody else knew existed."},
-	{"name": "Mutt Lunge", "fee": 130000, "quality": 93, "fame": 68, "desc": "Every chorus a stadium anthem. Every take, the 400th take."},
-	{"name": "Rick Rubbish", "fee": 220000, "quality": 96, "fame": 76, "desc": "Despite the name, a genius. Sits barefoot on a sofa and just knows."},
-	{"name": "George Martini", "fee": 400000, "quality": 99, "fame": 84, "desc": "Shaken, not stirred. The fifth member of every band he touches."},
+	{"id": "kev", "name": "Kev from the Carpet Warehouse", "fee": 120, "quality": 18, "fame": 0, "desc": "Records in the stockroom. Uses a laptop he won in a raffle."},
+	{"id": "uncle_barry", "name": "DJ Uncle Barry", "fee": 250, "quality": 28, "fame": 0, "desc": "Does weddings. Adds an airhorn to everything."},
+	{"id": "gaz", "name": "Gaz \"Two Laptops\" Pritchard", "fee": 500, "quality": 38, "fame": 6, "desc": "Two laptops. Neither has ever crashed. Allegedly."},
+	{"id": "sandra", "name": "Sandra at the Old Chapel Studio", "fee": 1000, "quality": 48, "fame": 12, "desc": "Warm valve sound, warmer cups of tea."},
+	{"id": "puddle", "name": "Puddle", "fee": 3500, "quality": 60, "fame": 22, "desc": "Single-name producer. Moody. Makes things sound enormous."},
+	{"id": "albino", "name": "Steve Albino", "fee": 9000, "quality": 72, "fame": 32, "desc": "Records everything live. Calls producers 'parasites'. Brilliant."},
+	{"id": "vague", "name": "Butch Vague", "fee": 20000, "quality": 80, "fame": 42, "desc": "Not entirely sure what he does, but the records go platinum."},
+	{"id": "fridge", "name": "Dave Fridge", "fee": 40000, "quality": 85, "fame": 52, "desc": "Keeps everything very, very cool."},
+	{"id": "goodrich", "name": "Nigel Goodrich", "fee": 80000, "quality": 90, "fame": 60, "desc": "Turns knobs nobody else knew existed."},
+	{"id": "lunge", "name": "Mutt Lunge", "fee": 130000, "quality": 93, "fame": 68, "desc": "Every chorus a stadium anthem. Every take, the 400th take."},
+	{"id": "rubbish", "name": "Rick Rubbish", "fee": 220000, "quality": 96, "fame": 76, "desc": "Despite the name, a genius. Sits barefoot on a sofa and just knows."},
+	{"id": "martini", "name": "George Martini", "fee": 400000, "quality": 99, "fame": 84, "desc": "Shaken, not stirred. The fifth member of every band he touches."},
 ]
 
 ## Record labels that offer album deals.
 const LABELS := [
-	{"name": "Badger Beat Records", "quality": 45, "advance": 3000, "fame": 0},
-	{"name": "Sub Pup", "quality": 58, "advance": 12000, "fame": 25},
-	{"name": "Rough Tirade", "quality": 64, "advance": 30000, "fame": 35},
-	{"name": "Factory Settings Records", "quality": 70, "advance": 70000, "fame": 45},
-	{"name": "Cremation Records", "quality": 76, "advance": 150000, "fame": 55},
-	{"name": "Dominoes Records", "quality": 82, "advance": 350000, "fame": 65},
-	{"name": "XL-arge Recordings", "quality": 88, "advance": 800000, "fame": 75},
-	{"name": "Peninsula Records", "quality": 93, "advance": 1800000, "fame": 85},
+	{"id": "badger_beat", "name": "Badger Beat Records", "quality": 45, "advance": 3000, "fame": 0},
+	{"id": "sub_pup", "name": "Sub Pup", "quality": 58, "advance": 12000, "fame": 25},
+	{"id": "rough_tirade", "name": "Rough Tirade", "quality": 64, "advance": 30000, "fame": 35},
+	{"id": "factory_settings", "name": "Factory Settings Records", "quality": 70, "advance": 70000, "fame": 45},
+	{"id": "cremation", "name": "Cremation Records", "quality": 76, "advance": 150000, "fame": 55},
+	{"id": "dominoes", "name": "Dominoes Records", "quality": 82, "advance": 350000, "fame": 65},
+	{"id": "xl_arge", "name": "XL-arge Recordings", "quality": 88, "advance": 800000, "fame": 75},
+	{"id": "peninsula", "name": "Peninsula Records", "quality": 93, "advance": 1800000, "fame": 85},
 ]
 
 const PUBLICATIONS := ["The Weekly Riff", "Kerplang!", "NMEh", "Melody Moaner", "Que?"]
@@ -96,6 +99,7 @@ const MEGA_HEADLINES := [
 	"{b} HOLOGRAM TOUR DELAYED AS HOLOGRAM 'NEEDS A LIE-DOWN'",
 	"{b} UNVEIL WAXWORKS OF THEMSELVES; WAXWORKS GET BETTER REVIEWS",
 ]
+## Sub-headings. {n} = a number from 3 to 40, {nth} = the same as 3rd, 4th...
 const MEGA_SUBS := [
 	"Fans queued for {n} hours in the rain. 'Worth it,' says soggy teen.",
 	"Critics call it 'their bravest work since the last one'.",
@@ -103,7 +107,7 @@ const MEGA_SUBS := [
 	"The bassist was unavailable for comment, having been in a sensory deprivation tank since March.",
 	"Tickets sold out in {n} seconds. Touts are already asking for a kidney.",
 	"Insiders say the mood in the camp is 'fine, honestly, stop asking'.",
-	"The band's {n}th statement this week clarified nothing.",
+	"The band's {nth} statement this week clarified nothing.",
 	"Neighbours report 'a lot of shouting, then a guitar solo'.",
 	"Somebody's mum confirmed the news on the village noticeboard.",
 	"Experts predict this will be forgotten in roughly {n} days.",
@@ -467,3 +471,17 @@ const FILM_TITLES := [
 	"{band}: Volume Eleven", "Shine A Torch: {band} Live", "{band}: The Encore That Wouldn't End",
 	"{band} Unplugged (Mostly)", "{band}: Sweat, Feedback & Glory At {venue}", "Rattle And Hum-ish: {band}",
 ]
+
+
+## The row of a data table with this id. Older saves stored the row's
+## position instead, so a number still works.
+static func find(table: Array, key: Variant) -> Dictionary:
+	if key is String or key is StringName:
+		for row in table:
+			if row.id == key:
+				return row
+		return {}
+	if key == null:
+		return {}
+	var i := int(key)
+	return table[i] if i >= 0 and i < table.size() else {}

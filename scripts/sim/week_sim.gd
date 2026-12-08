@@ -31,7 +31,14 @@ const ODD_JOBS := [
 ]
 
 
+## What the band actually does this week. Usually Game.focus, but a week
+## they can't afford to promote they rehearse instead, without changing the
+## focus the player picked.
+static var _focus := "rehearse"
+
+
 static func run() -> void:
+	_focus = Game.focus
 	var rep := {
 		"week": Game.week, "lines": [], "funds0": Game.funds, "fans0": Game.true_fans,
 		"listeners0": Game.listeners, "fame0": Game.fame(), "skill_gains": {},
@@ -95,7 +102,7 @@ static func _pay_rent(rep: Dictionary) -> void:
 # ------------------------------------------------------------------ focus
 
 static func _apply_focus(rep: Dictionary) -> void:
-	var f := Game.focus
+	var f := _focus
 	var fat_delta: float = {"rehearse": 1.0, "write": 0.5, "busk": 0.6, "odd_jobs": 0.7, "promote": 0.3, "chill": -3.5}[f]
 	Game.flags.fatigue = clampf(float(Game.flags.get("fatigue", 0.0)) + fat_delta, 0.0, 10.0)
 	var hustle := 1.4 if Game.has_perk("hustler") else 1.0
@@ -161,7 +168,7 @@ static func _apply_focus(rep: Dictionary) -> void:
 			var cost := Game.promote_cost()
 			if Game.funds < cost:
 				line(rep, "Couldn't afford promotion (%s), so the band rehearsed instead." % U.money(cost), "bad")
-				Game.focus = "rehearse"
+				_focus = "rehearse"
 				return
 			Game.funds -= cost
 			Game.stats.spent = float(Game.stats.spent) + cost
@@ -180,7 +187,7 @@ static func _apply_focus(rep: Dictionary) -> void:
 
 static func _train(rep: Dictionary) -> void:
 	var venue: Dictionary = Data.practice_venue(Game.practice_idx)
-	var fmult: float = FOCUS[Game.focus].train
+	var fmult: float = FOCUS[_focus].train
 	var perk := 1.2 if Game.has_perk("perfectionist") else 1.0
 	for m in Game.members():
 		var gap := float(m.pot) - float(m.skill)
@@ -342,7 +349,7 @@ static func _happiness(rep: Dictionary) -> void:
 		var rate := 0.10 + (5 - int(m.ease)) * 0.03
 		var h := float(m.happy)
 		h += (target - h) * rate
-		match Game.focus:
+		match _focus:
 			"rehearse": h -= 0.8
 			"chill": h += 7.0 * (0.6 + int(m.ease) * 0.1)
 		m.happy = clampf(h, 0.0, 100.0)
@@ -371,6 +378,77 @@ static func _birthdays(rep: Dictionary) -> void:
 			if float(m.skill) > float(m.pot):
 				m.skill = float(m.pot)
 	line(rep, "Happy New Year! Everyone's a year older.", "info")
+	_new_year(rep)
+
+
+## Each January: local bands' fortunes shift, older free agents hang up
+## their instruments, and a new crop of young hopefuls starts looking for
+## a band.
+static func _new_year(rep: Dictionary) -> void:
+	for r in Game.rivals:
+		if bool(r.local):
+			r.level = clampf(float(r.get("level", r.fame)) + randf_range(-10.0, 10.0), 2.0, 44.0)
+	var keep := _musicians_in_use()
+	var retired := 0
+	for id in Game.musicians.keys():
+		var m: Dictionary = Game.musicians[id]
+		if m.status == "free" and not keep.has(id) and int(m.age) >= 58 \
+				and randf() < clampf((int(m.age) - 57) * 0.15, 0.0, 1.0):
+			Game.musicians.erase(id)
+			retired += 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = randi()
+	var used := {}
+	for id in Game.musicians:
+		used[Game.musicians[id].name] = true
+	var gems: Array = []
+	var arrived := 0
+	for role in InstrumentData.ROLES:
+		for k in rng.randi_range(4, 6):
+			var m := Data.make_hopeful(role, rng, used)
+			m.id = Game.uid("n")
+			Game.musicians[m.id] = m
+			arrived += 1
+			if float(m.pot) >= 70.0:
+				gems.append(m)
+		retired += _cap_free_agents(role, keep)
+	line(rep, "New faces: %d young hopefuls are looking for a band, and %d older players have retired." % [arrived, retired], "info")
+	if not gems.is_empty():
+		var g: Dictionary = gems.pick_random()
+		Game.add_inbox("One to watch", "Word on the scene is that %s, a %d-year-old %s, could be something special. Sign them cheap now, or pay a lot more later." \
+			% [g.name, int(g.age), InstrumentData.ROLE_NAMES[g.role].to_lower()], "sparkle", "info")
+
+
+## Free agents above this per role: the oldest, weakest ones retire, so the
+## talent pool stays about the size it started.
+const FREE_AGENTS_PER_ROLE := 52
+
+
+static func _cap_free_agents(role: String, keep: Dictionary) -> int:
+	var free: Array = []
+	for id in Game.musicians:
+		var m: Dictionary = Game.musicians[id]
+		if m.role == role and m.status == "free" and int(m.tier) == 0 and not keep.has(id):
+			free.append(m)
+	if free.size() <= FREE_AGENTS_PER_ROLE:
+		return 0
+	free.sort_custom(func(a, b): return int(a.age) - float(a.skill) * 0.3 > int(b.age) - float(b.skill) * 0.3)
+	var n := free.size() - FREE_AGENTS_PER_ROLE
+	for i in n:
+		Game.musicians.erase(free[i].id)
+	return n
+
+
+## Musicians that queued events still refer to (they can't retire yet).
+static func _musicians_in_use() -> Dictionary:
+	var ids := {}
+	for ev in Game.queue + [Game.current_event]:
+		if ev.has("mid"):
+			ids[str(ev.mid)] = true
+		for o in ev.get("options", []):
+			if o is String:
+				ids[o] = true
+	return ids
 
 
 # -------------------------------------------------------------------- gigs
@@ -396,6 +474,12 @@ static func travel_factor(tier: String) -> float:
 		"Arena": return 2.2
 		"Stadium": return 3.0
 	return 1.0
+
+
+## Walk-ins before the night's luck (walkin_range): bigger cities and a
+## trending genre send more people in, and everyone wants a Final Tour ticket.
+static func walk_in_base(cap: float, city: int, tour: bool) -> float:
+	return cap * Game.trend() * city_walk_factor(city) * (1.5 if tour else 1.0)
 
 
 ## Bigger cities send more people wandering into gigs.
@@ -451,13 +535,29 @@ static func generate_gig_offers() -> void:
 		offers.append(i)
 	if offers.is_empty() and not top.is_empty():
 		offers.append(top[top.size() - 1])
-	if not Game.is_final_tour() and randf() < 0.06:
+	# A quiet month for small bands: nobody returns your calls. Venues always
+	# have time for a band people have heard of.
+	if not Game.is_final_tour() and Game.fame() < 25.0 and randf() < 0.06:
 		offers = []
 	Game.gig_offers = offers
 	Game.gig_cities = {}
 	Game.gig_city = -1
 	for i in offers:
-		Game.gig_cities[str(i)] = _offer_city()
+		Game.gig_cities[str(i)] = _place_offer(i, cache)
+
+
+## The city an offer is in. A venue away from home only books you if your
+## following there would fill it too; otherwise the offer is at home, where
+## eligibility was checked.
+static func _place_offer(i: int, cache: Dictionary) -> int:
+	var v: Dictionary = Data.gigs[i]
+	var c := _offer_city()
+	if c == Game.base_city or float(v.draw) <= 0.0 or RegionData.VENUE_CITY.has(v.id):
+		return c
+	var key := "%d:%s" % [c, v.tier]
+	if not cache.has(key):
+		cache[key] = Game.expected_crowd(i, c)
+	return c if float(v.draw) <= float(cache[key]) else Game.base_city
 
 
 static func _resolve_month_gig(rep: Dictionary) -> void:
@@ -494,7 +594,7 @@ static func play_gig(idx: int) -> Dictionary:
 		people += float(n)
 	var per_person: float = float(real.total) / maxf(1.0, people)
 	var w := walkin_range(v.tier)
-	var walk := float(cap) * randf_range(w.x, w.y) * Game.trend() * city_walk_factor(city) * (1.5 if tour else 1.0)
+	var walk := walk_in_base(cap, city, tour) * randf_range(w.x, w.y)
 	# Another band in your scene playing across town on the same night?
 	var clash := ""
 	var f := Game.fame()
@@ -591,7 +691,12 @@ static func _drift_world() -> void:
 	for r in Game.rivals:
 		var drift := randf_range(-0.35, 0.35)
 		if bool(r.local):
-			r.fame = clampf(float(r.fame) + drift + 0.03, 1.0, 45.0)
+			# Each local band drifts around its own level, which moves every
+			# New Year (_new_year), so the scene keeps changing: some bands
+			# rise, some fade. A steady upward drift used to push every one
+			# of them to the cap within a couple of decades.
+			var level := float(r.get("level", r.fame))
+			r.fame = clampf(float(r.fame) + drift + (level - float(r.fame)) * 0.02, 1.0, 45.0)
 		else:
 			r.fame = clampf(float(r.fame) + drift * 0.5, 30.0, 99.0)
 
@@ -613,6 +718,10 @@ static func _pending_album(rep: Dictionary) -> void:
 
 
 static func _track_peaks() -> void:
+	# The peak fades by 1% a month, so an old high doesn't mean a slump
+	# (and the risk of collapse) for ever.
+	if U.date(Game.week).week_of_month == 1:
+		Game.peak_reach *= 0.99
 	Game.peak_reach = maxf(Game.peak_reach, Game.reach())
 	var f := Game.fame()
 	Game.stats.peak_fame = maxf(float(Game.stats.peak_fame), f)

@@ -6,6 +6,7 @@ func build() -> void:
 	title("Inbox", "Everything that's happened, newest first.", "mail")
 	if Game.inbox.is_empty():
 		add_child(UI.label("Nothing yet.", "BodyMuted"))
+		return
 	var c: Array = UI.card("", "", "Card")
 	var list: VBoxContainer = c[1]
 	for msg in Game.inbox.slice(0, 80):

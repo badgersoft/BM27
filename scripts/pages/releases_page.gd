@@ -42,7 +42,7 @@ func _release_card(r: Dictionary) -> Control:
 	h.add_child(_sleeve(r))
 	var v := UI.vbox(4)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var tr := UI.hbox(8)
+	var tr := UI.flow()
 	tr.add_child(UI.chip("Album" if album else "Single", UITheme.GOLD if album else UITheme.INFO, album))
 	if r.status == "charting":
 		tr.add_child(UI.chip("In the charts", UITheme.GOOD))

@@ -31,6 +31,8 @@ func play_week(seen: Dictionary = {}) -> void:
 	Game.advance_week()
 	while Game.has_events():
 		var ev: Dictionary = Game.pop_event()
+		if ev.is_empty():
+			break
 		seen[ev.type] = int(seen.get(ev.type, 0)) + 1
 		bot_event(ev)
 
@@ -85,13 +87,16 @@ func bot_week() -> void:
 
 
 func bot_event(ev: Dictionary) -> void:
+	if ev.is_empty():
+		return
 	match ev.type:
 		"interview": Game.resolve_event(ev, "humble")
 		"producer":
-			var pick := -1
-			for idx in ev.options:
-				if float(MediaData.PRODUCERS[idx].fee) <= Game.funds * 0.5:
-					pick = idx
+			var pick: Variant = -1
+			for key in ev.options:
+				var p: Dictionary = MediaData.find(MediaData.PRODUCERS, key)
+				if float(p.fee) <= Game.funds * 0.5:
+					pick = p.id
 			Game.resolve_event(ev, pick)
 		"name_release":
 			ev.feel = randi() % 5

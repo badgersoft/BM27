@@ -44,8 +44,10 @@ static func _frame(kicker: String, title: String, icon: String, color: Color = U
 
 
 ## Resolve the event with a choice, then show the result (if any).
-static func _choose(main: Control, modal: Control, ev: Dictionary, choice: Variant, done: Callable) -> void:
-	main.close_modal(modal)
+## `content` is the modal's content; a second press before it closes does nothing.
+static func _choose(main: Control, content: Control, ev: Dictionary, choice: Variant, done: Callable) -> void:
+	if not main.close_modal(content):
+		return
 	var res: Dictionary = Game.resolve_event(ev, choice)
 	_result(main, res, done)
 
@@ -57,11 +59,10 @@ static func _result(main: Control, res: Dictionary, done: Callable) -> void:
 	var col := UI.kind_color(res.get("kind", "info"))
 	var v := _frame("Outcome", res.title, res.get("icon", "info"), col)
 	v.add_child(UI.label(res.text, "Body", null, true))
-	var m: Control
 	v.add_child(UI.button("CONTINUE", "chevR", "Gold", func():
-		main.close_modal(m)
-		done.call_deferred()))
-	m = main.open_modal(v, 600)
+		if main.close_modal(v):
+			done.call_deferred()))
+	main.open_modal(v, 600)
 
 
 static func _choice_button(text: String, icon: String, variation: String, cb: Callable, disabled: bool = false) -> Button:
@@ -136,13 +137,12 @@ static func _gig(main: Control, ev: Dictionary, done: Callable) -> void:
 	bf.tooltip_text = "Listeners who left as proper fans."
 	conv.add_child(bf)
 	conv.add_child(UI.spacer())
-	var m: Control
 	var b := UI.button("CONTINUE", "chevR", "Primary", func():
-		main.close_modal(m)
-		done.call_deferred())
+		if main.close_modal(v):
+			done.call_deferred())
 	conv.add_child(b)
 	v.add_child(conv)
-	m = main.open_modal(v, 1080)
+	main.open_modal(v, 1080)
 
 
 static func _crowd_bar(g: Dictionary) -> Control:
@@ -235,14 +235,13 @@ static func _news(main: Control, ev: Dictionary, done: Callable) -> void:
 		v.add_child(eff)
 	var row := UI.hbox(10)
 	row.add_child(UI.spacer())
-	var m: Control
 	var b := UI.button("PUT IT DOWN", "chevR", "", func():
-		main.close_modal(m)
-		done.call_deferred())
+		if main.close_modal(v):
+			done.call_deferred())
 	b.add_theme_stylebox_override("normal", UITheme.box(UITheme.INK, 8, Color(0, 0, 0, 0), 0, 18, 10))
 	row.add_child(b)
 	v.add_child(row)
-	m = main.open_modal(v, 860, false, "Paper")
+	main.open_modal(v, 860, false, "Paper")
 
 
 static func _ink_label(text: String, size: int, font: Font, wrap: bool = false) -> Label:
@@ -268,27 +267,25 @@ static func _report(main: Control, done: Callable) -> void:
 	var v := _frame("Weekly update", "Week ending " + U.date_label(int(r.get("week", Game.week))), "mail")
 	for ln in r.get("lines", []):
 		v.add_child(UI.icon_label("dot", ln.text, UI.kind_color(ln.kind), "Body", 10))
-	var m: Control
 	v.add_child(UI.button("CONTINUE", "chevR", "Gold", func():
-		main.close_modal(m)
-		done.call_deferred()))
-	m = main.open_modal(v, 640)
+		if main.close_modal(v):
+			done.call_deferred()))
+	main.open_modal(v, 640)
 
 
 # ------------------------------------------------------------- interview
 
 static func _interview(main: Control, ev: Dictionary, done: Callable) -> void:
-	var o: Dictionary = MediaData.OUTLETS[int(ev.outlet)].duplicate()
+	var o: Dictionary = MediaData.find(MediaData.OUTLETS, ev.outlet).duplicate()
 	o.name = Game.cityize(o.name)
 	var v := _frame("Interview request · " + o.kind, o.name, o.icon, UITheme.INFO)
 	var fee_txt := " They'll pay an appearance fee of %s." % U.money(float(o.fee) * Settings.income_mult()) if float(o.fee) > 0 else ""
 	v.add_child(UI.label("%s want a chat with %s.%s How do you play it?" % [o.name, Game.band_name, fee_txt], "Body", null, true))
-	var m: Control
 	for t in MediaData.TONES:
-		var b := _choice_button("%s  —  %s" % [t.name, t.desc], t.icon, "", func(): _choose(main, m, ev, t.id, done))
+		var b := _choice_button("%s  —  %s" % [t.name, t.desc], t.icon, "", func(): _choose(main, v, ev, t.id, done))
 		v.add_child(b)
-	v.add_child(_choice_button("Decline politely", "x", "Ghost", func(): _choose(main, m, ev, "decline", done)))
-	m = main.open_modal(v, 720)
+	v.add_child(_choice_button("Decline politely", "x", "Ghost", func(): _choose(main, v, ev, "decline", done)))
+	main.open_modal(v, 720)
 
 
 # ------------------------------------------------------------- complaint
@@ -323,13 +320,12 @@ static func _complaint(main: Control, ev: Dictionary, done: Callable) -> void:
 	qv.add_child(MusicianView.happy_block(mem, 280))
 	h.add_child(qv)
 	v.add_child(h)
-	var m: Control
-	v.add_child(BandPage.treat_options(main, mem.id, func(choice): _choose(main, m, ev, choice, done)))
+	v.add_child(BandPage.treat_options(main, mem.id, func(choice): _choose(main, v, ev, choice, done)))
 	v.add_child(UI.label("OR", "Caps"))
-	v.add_child(_choice_button("Have a heart-to-heart (free, might not work)", "smile", "", func(): _choose(main, m, ev, {"kind": "talk"}, done)))
-	v.add_child(_choice_button("Tell them to stop moaning", "meh", "", func(): _choose(main, m, ev, {"kind": "ignore"}, done)))
-	v.add_child(_choice_button("Let them go", "userX", "Ghost", func(): _choose(main, m, ev, {"kind": "release"}, done)))
-	m = main.open_modal(v, 760)
+	v.add_child(_choice_button("Have a heart-to-heart (free, might not work)", "smile", "", func(): _choose(main, v, ev, {"kind": "talk"}, done)))
+	v.add_child(_choice_button("Tell them to stop moaning", "meh", "", func(): _choose(main, v, ev, {"kind": "ignore"}, done)))
+	v.add_child(_choice_button("Let them go", "userX", "Ghost", func(): _choose(main, v, ev, {"kind": "release"}, done)))
+	main.open_modal(v, 760)
 
 
 # ------------------------------------------------------------ member left
@@ -344,7 +340,6 @@ static func _left(main: Control, ev: Dictionary, done: Callable) -> void:
 		h.add_child(UI.label("They've packed up their gear and gone. You need a new %s, and quickly." % role_name.to_lower(), "Body", null, true))
 		h.get_child(1).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		v.add_child(h)
-	var m: Control
 	if ev.options.is_empty():
 		v.add_child(UI.label("Nobody suitable is available right now.", "BodyMuted"))
 	else:
@@ -361,13 +356,13 @@ static func _left(main: Control, ev: Dictionary, done: Callable) -> void:
 		iv.add_child(UI.label("Age %d · %s / %s · %s" % [int(c.age), Data.genre_name(c.genre), Data.genre_name(c.get("genre2", c.genre)), Game.temperament_word(int(c.ease))], "Small"))
 		rh.add_child(iv)
 		rh.add_child(MusicianView.skill_block(c, 200))
-		var b := UI.button("FREE" if val == 0 else U.money(val), "handshake", "Gold", func(): _choose(main, m, ev, c.id, done))
+		var b := UI.button("FREE" if val == 0 else U.money(val), "handshake", "Gold", func(): _choose(main, v, ev, c.id, done))
 		b.disabled = val > Game.funds
 		rh.add_child(b)
 		row.add_child(rh)
 		v.add_child(row)
-	v.add_child(_choice_button("I'll find someone myself (Talent page)", "search", "Ghost", func(): _choose(main, m, ev, "none", done)))
-	m = main.open_modal(v, 820)
+	v.add_child(_choice_button("I'll find someone myself (Talent page)", "search", "Ghost", func(): _choose(main, v, ev, "none", done)))
+	main.open_modal(v, 820)
 
 
 # -------------------------------------------------------------- releases
@@ -379,9 +374,8 @@ static func _producer(main: Control, ev: Dictionary, done: Callable) -> void:
 		v.add_child(UI.icon_label("alert", "You haven't got any demo songs! You'd have to write something in the studio, and it won't be great.", UITheme.BAD, "Small", 16, true))
 	else:
 		v.add_child(UI.icon_label("pen", "You'll record your best demo (%s). %d demo songs in the bank." % [Game.demo_word(Game.best_demo()), Game.demos.size()], UITheme.MUTED, "Small", 16, true))
-	var m: Control
-	for idx in ev.options:
-		var p: Dictionary = MediaData.PRODUCERS[int(idx)]
+	for key in ev.options:
+		var p: Dictionary = MediaData.find(MediaData.PRODUCERS, key)
 		var row := UI.panel("CardFlat")
 		var h := UI.hbox(12)
 		var iv := UI.vbox(2)
@@ -393,14 +387,14 @@ static func _producer(main: Control, ev: Dictionary, done: Callable) -> void:
 		rep.add_child(UI.stars(clampf(float(p.quality) / 20.0, 0.5, 5.0), 14))
 		iv.add_child(rep)
 		h.add_child(iv)
-		var b := UI.button(U.money(p.fee), "funds", "Gold", func(): _choose(main, m, ev, int(idx), done))
+		var b := UI.button(U.money(p.fee), "funds", "Gold", func(): _choose(main, v, ev, p.id, done))
 		b.disabled = float(p.fee) > Game.funds
 		b.custom_minimum_size.x = 130
 		h.add_child(b)
 		row.add_child(h)
 		v.add_child(row)
-	v.add_child(_choice_button("Not right now", "x", "Ghost", func(): _choose(main, m, ev, -1, done)))
-	m = main.open_modal(v, 760)
+	v.add_child(_choice_button("Not right now", "x", "Ghost", func(): _choose(main, v, ev, -1, done)))
+	main.open_modal(v, 760)
 
 
 ## What each feel means for the player (Charts.FEELS order).
@@ -445,7 +439,8 @@ static func _name_release(main: Control, ev: Dictionary, done: Callable) -> void
 	ends.add_child(UI.label("UP TO 11", "Caps"))
 	fv.add_child(ends)
 	var fdesc := UI.label("", "Small", UITheme.TEXT, true)
-	fdesc.custom_minimum_size.y = fdesc.get_line_height() * 2 + 4
+	# At least two lines tall, measured once it has its theme font.
+	fdesc.ready.connect(func(): fdesc.custom_minimum_size.y = fdesc.get_line_height() * 2 + 4, CONNECT_ONE_SHOT)
 	fv.add_child(fdesc)
 	var show_feel := func(val: float):
 		ev.feel = int(val)
@@ -454,7 +449,6 @@ static func _name_release(main: Control, ev: Dictionary, done: Callable) -> void
 	show_feel.call(slider.value)
 	slider.value_changed.connect(show_feel)
 	v.add_child(fc)
-	var m: Control
 	var grid := GridContainer.new()
 	grid.columns = 1
 	grid.add_theme_constant_override("v_separation", 8)
@@ -498,17 +492,17 @@ static func _name_release(main: Control, ev: Dictionary, done: Callable) -> void
 		if le.text.strip_edges() != "" and Charts.titles_in_use().has(t.to_lower()):
 			main.show_toast("'%s' is already taken. Try something else." % t, "bad")
 			return
-		_choose(main, m, ev, t, done)
+		_choose(main, v, ev, t, done)
 	var go := UI.button("RELEASE IT", "check", "Gold", func(): submit.call())
 	row.add_child(go)
 	le.text_submitted.connect(submit)
 	v.add_child(row)
 	restyle.call()
-	m = main.open_modal(v, 720)
+	main.open_modal(v, 720)
 
 
 static func _label(main: Control, ev: Dictionary, done: Callable) -> void:
-	var l: Dictionary = MediaData.LABELS[int(ev.label)]
+	var l: Dictionary = MediaData.find(MediaData.LABELS, ev.label)
 	var v := _frame("Record deal", "%s want an album" % l.name, "disc", UITheme.GOLD)
 	v.add_child(UI.label("Two Top 20 hits have got the industry talking. %s are offering a deal to record an album. Album sales are worth five times a single." % l.name, "Body", null, true))
 	var g := UI.hbox(30)
@@ -518,12 +512,11 @@ static func _label(main: Control, ev: Dictionary, done: Callable) -> void:
 	rep.add_child(UI.stars(clampf(float(l.quality) / 20.0, 0.5, 5.0), 24))
 	g.add_child(rep)
 	v.add_child(g)
-	var m: Control
 	var row := UI.hbox(10)
-	row.add_child(UI.button("SIGN THE DEAL", "handshake", "Gold", func(): _choose(main, m, ev, "accept", done)))
-	row.add_child(UI.button("Not interested", "x", "Ghost", func(): _choose(main, m, ev, "decline", done)))
+	row.add_child(UI.button("SIGN THE DEAL", "handshake", "Gold", func(): _choose(main, v, ev, "accept", done)))
+	row.add_child(UI.button("Not interested", "x", "Ghost", func(): _choose(main, v, ev, "decline", done)))
 	v.add_child(row)
-	m = main.open_modal(v, 680)
+	main.open_modal(v, 680)
 
 
 # ------------------------------------------------------------------ stars
@@ -551,14 +544,13 @@ static func _star(main: Control, ev: Dictionary, done: Callable) -> void:
 	v.add_child(deal)
 	if not cur.is_empty():
 		v.add_child(UI.icon_label("swap", "They'd replace %s (skill %d), who would leave the band." % [cur.name, int(cur.skill)], UITheme.BAD, "Body"))
-	var m: Control
 	var row := UI.hbox(10)
-	var yes := UI.button("WELCOME ABOARD", "crown", "Gold", func(): _choose(main, m, ev, "accept", done))
+	var yes := UI.button("WELCOME ABOARD", "crown", "Gold", func(): _choose(main, v, ev, "accept", done))
 	yes.disabled = float(ev.price) > Game.funds
 	row.add_child(yes)
-	row.add_child(UI.button("Thanks, but no", "x", "Ghost", func(): _choose(main, m, ev, "decline", done)))
+	row.add_child(UI.button("Thanks, but no", "x", "Ghost", func(): _choose(main, v, ev, "decline", done)))
 	v.add_child(row)
-	m = main.open_modal(v, 760)
+	main.open_modal(v, 760)
 
 
 # ----------------------------------------------------------------- random
@@ -578,7 +570,6 @@ static func _random(main: Control, ev: Dictionary, done: Callable) -> void:
 		v.add_child(h)
 	else:
 		v.add_child(UI.label(Events.event_text(e.text, ev, mname), "Body", null, true))
-	var m: Control
 	for i in e.choices.size():
 		var c: Dictionary = e.choices[i]
 		var txt: String = c.label.replace("{member}", mname)
@@ -591,8 +582,8 @@ static func _random(main: Control, ev: Dictionary, done: Callable) -> void:
 			txt += "  ·  +%s" % U.money(roundf(float(c.cash_scale) * (1.0 + Game.fame() / 10.0) * Settings.income_mult()))
 		if c.has("tips"):
 			txt += "  ·  free, plus tips"
-		v.add_child(_choice_button(txt, "chevR", "Gold" if i == 0 else "", func(): _choose(main, m, ev, i, done), dis))
-	m = main.open_modal(v, 680)
+		v.add_child(_choice_button(txt, "chevR", "Gold" if i == 0 else "", func(): _choose(main, v, ev, i, done), dis))
+	main.open_modal(v, 680)
 
 
 static func _media_deal(main: Control, ev: Dictionary, done: Callable) -> void:
@@ -600,32 +591,29 @@ static func _media_deal(main: Control, ev: Dictionary, done: Callable) -> void:
 	var v := _frame("Documentary offer" if doc else "Concert film offer", ev.title, "film", UITheme.GOLD)
 	v.add_child(UI.label("A streaming giant wants to follow %s for a year, warts and all." % Game.band_name if doc else "A film company wants to shoot a full-length concert film of your show at %s." % ev.venue, "Body", null, true))
 	v.add_child(UI.stat("funds", "Fee", U.money(float(ev.fee) * Settings.income_mult()), UITheme.GOLD, true))
-	var m: Control
 	var row := UI.hbox(10)
-	row.add_child(UI.button("ROLL CAMERA", "film", "Gold", func(): _choose(main, m, ev, "accept", done)))
-	row.add_child(UI.button("No thanks", "x", "Ghost", func(): _choose(main, m, ev, "decline", done)))
+	row.add_child(UI.button("ROLL CAMERA", "film", "Gold", func(): _choose(main, v, ev, "accept", done)))
+	row.add_child(UI.button("No thanks", "x", "Ghost", func(): _choose(main, v, ev, "decline", done)))
 	v.add_child(row)
-	m = main.open_modal(v, 640)
+	main.open_modal(v, 640)
 
 
 static func _breakup(main: Control, ev: Dictionary, done: Callable) -> void:
 	var v := _frame("Band meeting", "They want to split up", "alert", UITheme.BAD)
 	v.add_child(UI.label("The fans are drifting away and the band are miserable. They've called a meeting in the pub, and it's not about the next gig. They think it's time to call it a day.", "Body", null, true))
-	var m: Control
 	var cost := Events.breakup_beg_cost()
 	var broke := Game.funds + 0.001 < cost
 	var beg := "Beg them to stay (curry and a peace offering: %s)" % U.money(cost)
 	if broke:
 		beg += " · you can't afford it"
-	v.add_child(_choice_button(beg, "heart", "Gold", func(): _choose(main, m, ev, "beg", done), broke))
-	v.add_child(_choice_button("Accept it. It's over.", "x", "", func(): _choose(main, m, ev, "accept", done)))
-	m = main.open_modal(v, 680)
+	v.add_child(_choice_button(beg, "heart", "Gold", func(): _choose(main, v, ev, "beg", done), broke))
+	v.add_child(_choice_button("Accept it. It's over.", "x", "", func(): _choose(main, v, ev, "accept", done)))
+	main.open_modal(v, 680)
 
 
 static func _end(main: Control, ev: Dictionary, done: Callable) -> void:
 	var retired: bool = ev.reason == "retired"
 	var v := _frame("The end of the road", "The final curtain" if retired else "The band has split", "flag" if retired else "frown", UITheme.GOLD if retired else UITheme.BAD)
 	v.add_child(UI.label("The last chord rings out. %s take a bow, wave to the crowd one final time, and walk off into rock history." % Game.band_name if retired else "%s are no more. The van has been sold, the amps are on eBay and the drummer is retraining as a plumber." % Game.band_name, "Body", null, true))
-	var m: Control
-	v.add_child(UI.button("SEE YOUR LEGACY", "trophy", "Primary", func(): _choose(main, m, ev, "ok", done)))
-	m = main.open_modal(v, 640)
+	v.add_child(UI.button("SEE YOUR LEGACY", "trophy", "Primary", func(): _choose(main, v, ev, "ok", done)))
+	main.open_modal(v, 640)

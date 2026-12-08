@@ -22,6 +22,13 @@ const BANNERS := {
 	STADIUM: [Rect2(300, 30, 400, 84), false],
 }
 
+## Recently built splashes: rasterising one (about 1000 SVG shapes at
+## 1500x570) is slow, especially on the web, and the same gig is often
+## opened more than once.
+static var _cache: Dictionary = {}
+static var _cache_order: Array = []
+const CACHE_SIZE := 6
+
 var tex: Texture2D
 var band := ""
 var style := THEATRE
@@ -53,6 +60,18 @@ static func for_gig(g: Dictionary) -> StageArt:
 
 ## attendance: heads to draw for small crowds (about one head per person).
 static func build(colour: String, fill: float, rating: float, seed_val: int, attendance: int = 1000, venue_idx: int = 5) -> Texture2D:
+	var key := "%s|%.3f|%.2f|%d|%d|%d" % [colour, fill, rating, seed_val, attendance, venue_idx]
+	if _cache.has(key):
+		return _cache[key]
+	var tex2 := _rasterise(colour, fill, rating, seed_val, attendance, venue_idx)
+	_cache[key] = tex2
+	_cache_order.append(key)
+	if _cache_order.size() > CACHE_SIZE:
+		_cache.erase(_cache_order.pop_front())
+	return tex2
+
+
+static func _rasterise(colour: String, fill: float, rating: float, seed_val: int, attendance: int, venue_idx: int) -> Texture2D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_val
 	var c := Color(colour)
@@ -393,8 +412,7 @@ func _draw() -> void:
 	if tex == null:
 		return
 	var w := size.x
-	var h := w * H / W
-	custom_minimum_size.y = h
+	var h := w * H / W   # the height itself is kept in step on resize (below)
 	draw_texture_rect(tex, Rect2(0, 0, w, h), false)
 	# The band name, fitted to the style's banner.
 	var b: Array = BANNERS[style]

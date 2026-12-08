@@ -26,6 +26,11 @@ func _ready() -> void:
 	_build()
 
 
+func on_resize() -> void:
+	regions_box.columns = 3 if get_viewport_rect().size.x >= 1100 else 2
+	_build()
+
+
 func _build() -> void:
 	var pub: Public = Game.public
 	UI.clear(regions_box)
@@ -59,7 +64,8 @@ func _city_button(ci: int) -> Button:
 	# The city's biggest genre at a glance.
 	var top_g: String = city.top_genres[0]
 	var gl := UI.label(Data.genre_name(top_g).to_upper(), "Caps", Color("#140808") if on else Data.genre_color(top_g))
-	gl.tooltip_text = "Most popular genre in %s" % city.name
+	# Inside a button, so the button carries the tooltip.
+	b.tooltip_text = "Most popular genre in %s: %s" % [city.name, Data.genre_name(top_g)]
 	h.add_child(gl)
 	h.add_child(UI.label("%s people" % U.num(city.count), "Small", col.darkened(0.2) if on else UITheme.MUTED))
 	h.add_child(UI.label(_pounds(float(city.cost)), "Strong", Color("#7a4b00") if on else UITheme.GOLD))

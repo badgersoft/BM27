@@ -21,11 +21,17 @@ In 40-year bot careers the early game is busy and the late game goes quiet:
 - the talent market grows old;
 - every month looks like the last.
 
-The first five ideas go after that.
+The first five ideas go after that. Since v0.12.3 the talent market renews
+itself each year and local rivals rise and fall (TODO, P2 Long careers); the
+money and sameness problems are still open.
 
 ---
 
 ## 1. New talent every year (M)
+**Done in v0.12.3** as part of the P2 fixes: 4–6 hopefuls per role each
+January, retirements, a cap on the pool, and a "One to watch" inbox note.
+Scouting stories built on it are still open.
+
 At the moment the 200 musicians are created once and only get older.
 
 - **Each January,** 15–25 young hopefuls (16–22, low skill, high potential)
@@ -112,7 +118,8 @@ The end screen and Hall of Fame give totals.
 - **Cheap to store:** 12 numbers a year.
 
 ## 10. Seeded careers and a daily challenge (S, after the RNG fix)
-Once runs can be reproduced (TODO, P2 "Runs can't be reproduced"):
+Runs can be reproduced since v0.12.3 (TODO, P2 "Runs can't be reproduced"),
+so this is ready to build:
 - **"Daily gig":** everyone gets the same city, manager and starting
   musicians that day.
 - **A career code** players can share ("try BM27-7G4K: Swansea, Barry,

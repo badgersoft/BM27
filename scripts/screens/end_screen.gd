@@ -12,7 +12,7 @@ func _ready() -> void:
 	v.add_child(header(Game.band_name, ("Retired legends after %s together. Take a bow." if retired else "Split up after %s together. It was fun while it lasted.") % U.duration(Game.band_age()), "The end · " + ("Final Tour complete" if retired else "Band split"), 72))
 	var body := UI.vbox(18)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 4 if get_viewport_rect().size.x >= 1100 else 2
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 16)
 	var best_venue := int(Game.stats.best_venue)

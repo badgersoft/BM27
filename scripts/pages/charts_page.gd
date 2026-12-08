@@ -79,7 +79,7 @@ func _row(e: Dictionary) -> Control:
 	var sl := UI.label(U.num(sold), "Small", UITheme.GOLD if mine else UITheme.MUTED)
 	sl.custom_minimum_size.x = 64
 	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	sl.tooltip_text = "Copies sold this week"
+	UI.tip(sl, "Copies sold this week")
 	h.add_child(sl)
 	var wk := UI.label("%dw" % (int(e.age) + 1), "Small")
 	wk.custom_minimum_size.x = 36

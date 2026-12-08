@@ -103,7 +103,10 @@ func _history() -> Control:
 		grid.add_child(UI.label(h, "Caps"))
 	for g in Game.gig_history.slice(0, 12):
 		grid.add_child(UI.label(U.date_label(int(g.week)), "Small"))
-		var vn := UI.label(g.venue_name, "Body")
+		var vn := UI.clip(UI.label(g.venue_name, "Body"))
+		vn.custom_minimum_size.x = 90
+		vn.tooltip_text = g.venue_name
+		vn.mouse_filter = Control.MOUSE_FILTER_PASS
 		vn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(vn)
 		grid.add_child(UI.label("%s / %s" % [U.num(g.attendance), U.num(g.cap)], "Body"))

@@ -194,7 +194,13 @@ func _make_star(s: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	return m
 
 
-func _make_freelancer(role: String, i: int, count: int, rng: RandomNumberGenerator, used: Dictionary) -> Dictionary:
+## A new young hopeful (16-21, low skill, lots of room to grow) for the
+## yearly intake. Needs an id before it joins Game.musicians.
+func make_hopeful(role: String, rng: RandomNumberGenerator, used: Dictionary) -> Dictionary:
+	return _make_freelancer(role, 0, 2, rng, used, true)
+
+
+func _make_freelancer(role: String, i: int, count: int, rng: RandomNumberGenerator, used: Dictionary, young: bool = false) -> Dictionary:
 	var m := _base_musician()
 	m.role = role
 	m.g = "f" if rng.randf() < 0.36 else "m"
@@ -212,8 +218,10 @@ func _make_freelancer(role: String, i: int, count: int, rng: RandomNumberGenerat
 	else:
 		skill = rng.randf_range(70.0, 82.0)
 	var age: int
-	var r := rng.randf()
-	if r < 0.40:
+	var r := 0.0 if young else rng.randf()
+	if young:
+		age = rng.randi_range(16, 21)
+	elif r < 0.40:
 		age = rng.randi_range(16, 22)
 	elif r < 0.72:
 		age = rng.randi_range(23, 30)

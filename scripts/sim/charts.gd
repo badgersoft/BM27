@@ -69,7 +69,14 @@ static func _pick_artist(local: bool, chart: Array) -> Dictionary:
 ## Titles that can't be used: anything in a chart now, everything you've
 ## released, every No.1 in the record books, and any rival title from the
 ## last couple of years.
+## Set while a chart update adds a batch of entries, so the set below is
+## built once per update rather than once per new entry.
+static var _titles_cache: Variant = null
+
+
 static func titles_in_use() -> Dictionary:
+	if _titles_cache != null:
+		return _titles_cache
 	var used: Dictionary = {}
 	for c in [Game.chart_nat, Game.chart_local, Game.chart_album]:
 		for e in c:
@@ -123,6 +130,8 @@ static func _remember_title(t: String) -> void:
 	recent.append(t)
 	# About two years of rival releases.
 	Game.flags.recent_titles = recent.slice(maxi(0, recent.size() - 600))
+	if _titles_cache != null:
+		_titles_cache[t.to_lower()] = true
 
 
 static func _rival_entry(chart: Array, local: bool, base: float, age: int, album: bool = false) -> Dictionary:
@@ -147,12 +156,14 @@ static func init_charts() -> void:
 	Game.chart_local = []
 	Game.chart_album = []
 	Game.flags.recent_titles = []
+	_titles_cache = titles_in_use()
 	for i in 70:
 		Game.chart_nat.append(_rival_entry(Game.chart_nat, false, _new_nat_base(), randi_range(0, 16)))
 	for i in 28:
 		Game.chart_local.append(_rival_entry(Game.chart_local, true, _new_local_base(), randi_range(0, 13)))
 	for i in 40:
 		Game.chart_album.append(_rival_entry(Game.chart_album, false, _new_nat_base(), randi_range(0, 16), true))
+	_titles_cache = null
 	for c in [Game.chart_nat, Game.chart_local, Game.chart_album]:
 		_rank(c)
 		for e in c:
@@ -193,9 +204,11 @@ static func _rank(chart: Array) -> void:
 ## advance=false: just re-rank (e.g. right after you release something).
 static func weekly_update(advance: bool, rep: Dictionary = {}) -> void:
 	if advance:
+		_titles_cache = titles_in_use()
 		_age_chart(Game.chart_nat, randi_range(4, 5), false, false)
 		_age_chart(Game.chart_local, randi_range(1, 2), true, false)
 		_age_chart(Game.chart_album, 2, false, true)
+		_titles_cache = null
 	for c in [Game.chart_nat, Game.chart_local, Game.chart_album]:
 		_rank(c)
 	if advance:
@@ -203,8 +216,13 @@ static func weekly_update(advance: bool, rep: Dictionary = {}) -> void:
 	_update_player_releases(advance, rep)
 
 
-## The record books: every national No.1 single and album, and how many
-## weeks it spent at the top.
+## How many No.1s the record books keep per kind (the page shows 10). The
+## player's own No.1s are always kept.
+const RECORDS_KEPT := 50
+
+
+## The record books: national No.1 singles and albums, and how many weeks
+## each spent at the top.
 static func _track_number_ones() -> void:
 	for pair in [["single", Game.chart_nat], ["album", Game.chart_album]]:
 		var chart: Array = pair[1]
@@ -218,7 +236,20 @@ static func _track_number_ones() -> void:
 		r.weeks = int(r.weeks) + 1
 		r.last = Game.week
 		book[key] = r
+		if book.size() > RECORDS_KEPT + 10:
+			_trim_book(book, key)
 		Game.chart_records[pair[0]] = book
+
+
+## Keeps the longest-running No.1s, the player's, and the current one.
+static func _trim_book(book: Dictionary, current: String) -> void:
+	var keys: Array = book.keys()
+	keys.sort_custom(func(a, b): return int(book[a].weeks) > int(book[b].weeks) if int(book[a].weeks) != int(book[b].weeks) \
+		else int(book[a].first) < int(book[b].first))
+	for i in range(RECORDS_KEPT, keys.size()):
+		var k: String = keys[i]
+		if k != current and not bool(book[k].get("player", false)):
+			book.erase(k)
 
 
 ## Number ones sorted by weeks at the top (most first).

@@ -141,6 +141,28 @@ static func signed_money(v: float) -> String:
 	return "£0"
 
 
+## Picks an index with probability proportional to its weight. Uses the
+## global RNG unless one is given, so a seeded career plays out the same.
+## Returns -1 if every weight is zero.
+static func weighted_index(weights: Variant, rng: RandomNumberGenerator = null) -> int:
+	var total := 0.0
+	for w in weights:
+		total += maxf(0.0, float(w))
+	if total <= 0.0:
+		return -1
+	var r := (rng.randf() if rng else randf()) * total
+	var last := -1
+	for i in weights.size():
+		var w := maxf(0.0, float(weights[i]))
+		if w <= 0.0:
+			continue
+		last = i
+		r -= w
+		if r < 0.0:
+			return i
+	return last
+
+
 static func ordinal(n: int) -> String:
 	var v := n % 100
 	if v >= 11 and v <= 13:

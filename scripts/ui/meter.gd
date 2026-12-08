@@ -14,7 +14,8 @@ var marker_hi := -1.0
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Taps go through to whatever is underneath, unless there's a tooltip to show.
+	mouse_filter = Control.MOUSE_FILTER_PASS if tooltip_text != "" else Control.MOUSE_FILTER_IGNORE
 
 
 func _draw() -> void:
@@ -31,9 +32,19 @@ func _draw() -> void:
 		draw_rect(Rect2(Vector2(x - 1.5, -2), Vector2(3, size.y + 4)), UITheme.TEXT)
 
 
+## Shared rounded boxes, one per colour and radius (meters are redrawn
+## often, and there are dozens on some pages).
+static var _boxes: Dictionary = {}
+
+
 func _rounded(c: Color, rad: float) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = c
-	s.set_corner_radius_all(int(rad))
-	s.anti_aliasing = true
-	return s
+	var key := "%s|%d" % [c.to_html(), int(rad)]
+	if not _boxes.has(key):
+		if _boxes.size() > 128:
+			_boxes.clear()
+		var s := StyleBoxFlat.new()
+		s.bg_color = c
+		s.set_corner_radius_all(int(rad))
+		s.anti_aliasing = true
+		_boxes[key] = s
+	return _boxes[key]
