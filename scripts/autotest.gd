@@ -215,6 +215,10 @@ static func _run() -> void:
 		if p == "fans":
 			hq.page_scroll.scroll_vertical = 520
 			await _shot("11_page_fans_b")
+	hq.open_page("band")
+	hq.page.get_child(0)._band_treat_dialog()
+	await _shot("12_band_treat")
+	m.close_all_modals()
 	hq.open_page("home")
 	# Event modals.
 	if not Game.gig_history.is_empty():
@@ -225,7 +229,7 @@ static func _run() -> void:
 	EventView.present(m, Game.pop_event(), func(): pass)
 	await _shot("21_news")
 	m.close_all_modals()
-	EventView.present(m, {"type": "interview", "outlet": 6}, func(): pass)
+	EventView.present(m, {"type": "interview", "outlet": "region_tonight"}, func(): pass)
 	await _shot("22_interview")
 	m.close_all_modals()
 	EventView.present(m, {"type": "complaint", "mid": Game.members()[0].id}, func(): pass)
@@ -249,13 +253,13 @@ static func _run() -> void:
 		EventView.present(m, star, func(): pass)
 		await _shot("26_star")
 		m.close_all_modals()
-	EventView.present(m, {"type": "random", "idx": 1, "mid": Game.members()[1].id, "rival": "The Wet Biscuits"}, func(): pass)
+	EventView.present(m, {"type": "random", "id": "birthday", "mid": Game.members()[1].id, "rival": "The Wet Biscuits"}, func(): pass)
 	await _shot("27_random")
 	m.close_all_modals()
-	EventView.present(m, {"type": "fame", "idx": 7, "mid": Game.members()[0].id, "rival": "The Wet Biscuits", "country": "Tuvalu"}, func(): pass)
+	EventView.present(m, {"type": "fame", "id": "cause", "mid": Game.members()[0].id, "rival": "The Wet Biscuits", "country": "Tuvalu"}, func(): pass)
 	await _shot("27b_fame")
 	m.close_all_modals()
-	EventView.present(m, {"type": "label", "label": 3}, func(): pass)
+	EventView.present(m, {"type": "label", "label": "factory_settings"}, func(): pass)
 	await _shot("28_label")
 	m.close_all_modals()
 	Game.end_reason = "retired"

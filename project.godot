@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Band Manager 27"
 config/description="A rock band management simulation by Badger-soft."
-config/version="0.8.0"
+config/version="0.12.3"
 run/main_scene="res://scenes/main.tscn"
 config/quit_on_go_back=false
 config/features=PackedStringArray("4.7", "GL Compatibility")
@@ -31,8 +31,8 @@ Game="*res://scripts/autoload/game.gd"
 
 window/size/viewport_width=1280
 window/size/viewport_height=720
-window/size/window_width_override=1440
-window/size/window_height_override=810
+window/size/window_width_override=1600
+window/size/window_height_override=1200
 window/energy_saving/keep_screen_on=false
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"

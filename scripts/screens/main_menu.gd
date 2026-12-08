@@ -20,7 +20,8 @@ func _ready() -> void:
 	logo.texture = BadgerLogo.texture()
 	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	logo.custom_minimum_size = Vector2(44, 44)
+	logo.custom_minimum_size = Vector2(56, 56)
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	brand.add_child(logo)
 	var bv := UI.vbox(-4)
 	bv.add_child(UI.label("BADGER-SOFT", "CapsBig", UITheme.TEXT))

@@ -45,13 +45,15 @@ func _offer_card(idx: int, booked: bool) -> Control:
 	var hv := UI.vbox(0)
 	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var vc := Game.gig_city_of(idx)
-	hv.add_child(UI.label("%s VENUE · %s" % [v.tier.to_upper(), Game.city_name(vc).to_upper()], "Caps", Color(v.colour).lightened(0.2)))
+	# Everything on the card wraps, so the three offer cards share the width
+	# equally whatever the venue or city is called.
+	hv.add_child(UI.label("%s VENUE · %s" % [v.tier.to_upper(), Game.city_name(vc).to_upper()], "Caps", Color(v.colour).lightened(0.2), true))
 	hv.add_child(UI.label(v.name, "H3", null, true))
 	head.add_child(hv)
 	col.add_child(head)
 	col.add_child(UI.label(v.desc, "BodyMuted", null, true))
 	if vc != Game.base_city:
-		col.add_child(UI.icon_label("bus", "Away gig: fans from %s will travel if they're keen enough." % Game.city_name(), UITheme.INFO, "Small"))
+		col.add_child(UI.icon_label("bus", "Away gig: fans from %s will travel if they're keen enough." % Game.city_name(), UITheme.INFO, "Small", 16, true))
 	var est := Game.estimate_attendance(idx)
 	var per := Game.gig_income_per_head(idx)
 	var hire := Game.venue_hire(idx)
@@ -101,7 +103,10 @@ func _history() -> Control:
 		grid.add_child(UI.label(h, "Caps"))
 	for g in Game.gig_history.slice(0, 12):
 		grid.add_child(UI.label(U.date_label(int(g.week)), "Small"))
-		var vn := UI.label(g.venue_name, "Body")
+		var vn := UI.clip(UI.label(g.venue_name, "Body"))
+		vn.custom_minimum_size.x = 90
+		vn.tooltip_text = g.venue_name
+		vn.mouse_filter = Control.MOUSE_FILTER_PASS
 		vn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(vn)
 		grid.add_child(UI.label("%s / %s" % [U.num(g.attendance), U.num(g.cap)], "Body"))

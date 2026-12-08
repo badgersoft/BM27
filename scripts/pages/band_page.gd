@@ -8,6 +8,7 @@ func build() -> void:
 	top.add_child(UI.genre_chip(Game.genre, true))
 	top.add_child(UI.label("Current genre", "Small"))
 	top.add_child(UI.spacer())
+	top.add_child(UI.button("TREAT THE BAND", "gift", "Gold", _band_treat_dialog))
 	top.add_child(UI.button("CHANGE GENRE", "swap", "", _genre_dialog))
 	add_child(top)
 	var grid := GridContainer.new()
@@ -25,7 +26,10 @@ func _member_card(role: String) -> Control:
 		var c0: Array = UI.card(InstrumentData.ROLE_NAMES[role], Icons.role_icon(role), "Card", UITheme.BAD)
 		c0[0].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		c0[1].add_child(UI.label("Vacant! Gigs will suffer badly until you find someone.", "Body", null, true))
-		c0[1].add_child(UI.button("FIND A %s" % InstrumentData.ROLE_NAMES[role].to_upper(), "search", "Gold", hq.open_page.bind("talent")))
+		c0[1].add_child(UI.button("FIND A %s" % InstrumentData.ROLE_NAMES[role].to_upper(), "search", "Gold", func():
+			hq.open_page("talent")
+			TalentPage.role = role
+			hq.refresh()))
 		return c0[0]
 	var p := UI.panel("Card")
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -35,7 +39,7 @@ func _member_card(role: String) -> Control:
 	top.add_child(Portrait.make(m.look, 104))
 	var idv := UI.vbox(4)
 	idv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var rr := UI.hbox(6)
+	var rr := UI.flow(6, 4)
 	rr.add_child(Icons.make(Icons.role_icon(role), 16, UITheme.ACCENT))
 	rr.add_child(UI.label(InstrumentData.ROLE_NAMES[role].to_upper(), "Caps", UITheme.ACCENT))
 	if bool(m.original):
@@ -45,13 +49,14 @@ func _member_card(role: String) -> Control:
 		rr.add_child(tb)
 	rr.custom_minimum_size.y = 28
 	idv.add_child(rr)
-	idv.add_child(UI.label(m.name, "H3"))
-	var tags := UI.hbox(8)
+	idv.add_child(UI.clip(UI.label(m.name, "H3")))
+	# Wraps on narrow screens instead of pushing the card wider.
+	var tags := UI.flow()
 	tags.add_child(UI.label("Age %d" % int(m.age), "Small"))
 	tags.add_child(UI.genre_pair(m))
 	tags.add_child(UI.chip(Game.temperament_word(int(m.ease)), UITheme.MUTED))
 	idv.add_child(tags)
-	idv.add_child(UI.label("In the band %s%s" % [U.duration(Game.tenure(m)), " ★ founder" if bool(m.original) else ""], "Small"))
+	idv.add_child(UI.label("In the band %s%s" % [U.duration(Game.tenure(m)), " ★ founder" if bool(m.original) else ""], "Small", null, true))
 	top.add_child(idv)
 	var val := UI.vbox(-4)
 	val.add_child(UI.label("VALUE", "Caps"))
@@ -73,14 +78,12 @@ func _member_card(role: String) -> Control:
 	var fame_note := UI.label(_fame_note(m), "Small", UITheme.MUTED, true)
 	fame_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	# Always two lines tall, so every card's gear box lines up.
-	fame_note.max_lines_visible = 2
-	fame_note.custom_minimum_size.y = fame_note.get_line_height() * 2 + 4
+	UI.fixed_lines(fame_note, 2)
 	frow.add_child(fame_note)
 	v.add_child(frow)
 	var bio := UI.label(m.bio, "BodyMuted", null, true)
 	bio.add_theme_font_size_override("font_size", 15)
-	bio.max_lines_visible = 2
-	bio.custom_minimum_size.y = bio.get_line_height() * 2 + 4
+	UI.fixed_lines(bio, 2)
 	v.add_child(bio)
 	var gear := UI.panel("CardFlat")
 	var gh := UI.hbox(10)
@@ -88,8 +91,9 @@ func _member_card(role: String) -> Control:
 	var gv := UI.vbox(0)
 	gv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var inst := Data.instrument(role, int(m.inst))
-	gv.add_child(UI.label("GEAR · TIER %d OF 7 · +%d ON STAGE" % [int(m.inst), Game.inst_bonus(m)], "Caps"))
-	gv.add_child(UI.label(inst.name, "Strong"))
+	# Both wrap rather than widen the card (it shares the row with another).
+	gv.add_child(UI.label("GEAR · TIER %d OF 7 · +%d ON STAGE" % [int(m.inst), Game.inst_bonus(m)], "Caps", null, true))
+	gv.add_child(UI.label(inst.name, "Strong", null, true))
 	gh.add_child(gv)
 	var exp := Data.expected_inst_tier(m.skill)
 	if int(m.inst) < exp:
@@ -115,7 +119,6 @@ func _upgrade_dialog(role: String) -> void:
 	v.add_child(UI.label("GEAR SHOP", "Caps", UITheme.ACCENT))
 	v.add_child(UI.label("Upgrade %s's %s" % [m.name.get_slice(" ", 0), "kit" if role == "drums" else ("mic" if role == "vocals" else "instrument")], "H2"))
 	v.add_child(UI.label("Better gear adds to their on-stage skill and makes them happier. Funds: %s" % U.money(Game.funds), "BodyMuted", null, true))
-	var modal: Control
 	var list: Array = InstrumentData.TIERS[role]
 	for t in range(int(m.inst) + 1, list.size()):
 		var it: Dictionary = list[t]
@@ -129,49 +132,87 @@ func _upgrade_dialog(role: String) -> void:
 		tv.add_child(UI.label(it.desc, "Small", null, true))
 		h.add_child(tv)
 		var b := UI.button(U.money(price), "funds", "Gold", func():
+			if not main.close_modal(v):
+				return
 			if Game.upgrade_instrument(role, t):
-				main.show_toast("%s: new %s!" % [m.name.get_slice(" ", 0), it.name], "good")
-			main.close_modal(modal))
+				main.show_toast("%s: new %s!" % [m.name.get_slice(" ", 0), it.name], "good"))
 		b.disabled = price > Game.funds
 		b.custom_minimum_size.x = 130
 		h.add_child(b)
 		row.add_child(h)
 		v.add_child(row)
-	v.add_child(UI.button("Close", "x", "Ghost", func(): main.close_modal(modal)))
-	modal = main.open_modal(v, 640, true)
+	v.add_child(UI.button("Close", "x", "Ghost", func(): main.close_modal(v)))
+	main.open_modal(v, 640, true)
 
 
 static func treat_options(main: Control, mid: String, on_pick: Callable) -> VBoxContainer:
 	var m: Dictionary = Game.musicians[mid]
 	var v := UI.vbox(10)
-	v.add_child(UI.label("GIFTS", "Caps"))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_theme_constant_override("v_separation", 8)
+	v.add_child(UI.label("GIFTS · +CONTENTMENT", "Caps"))
+	# Two to a row when they fit, one when they don't.
+	var grid := UI.flow(8, 8)
 	for i in InstrumentData.GIFTS.size():
 		var g: Dictionary = InstrumentData.GIFTS[i]
 		if float(g.cost) > Game.funds * 4.0 and i > 1:
 			continue
-		var b := UI.button("%s · %s" % [g.name, U.money(g.cost)], g.icon, "", on_pick.bind({"kind": "gift", "idx": i}))
+		# The effect is in the text as well: touch screens have no tooltips.
+		var boost := int(round(Game.gift_boost(m, g.boost)))
+		var b := UI.button("%s · %s · +%d" % [g.name, U.money(g.cost), boost], g.icon, "", on_pick.bind({"kind": "gift", "idx": i}))
 		b.disabled = float(g.cost) > Game.funds
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.tooltip_text = "+%d contentment" % int(round(Game.gift_boost(m, g.boost)))
+		b.tooltip_text = "+%d contentment" % boost
 		grid.add_child(b)
 	v.add_child(grid)
 	v.add_child(UI.label("ONE-OFF BONUS", "Caps"))
 	var row := UI.hbox(8)
 	for opt in Game.bonus_options(m):
-		var b2 := UI.button(U.money(opt[0]), "cash", "", on_pick.bind({"kind": "bonus", "amount": opt[0], "boost": opt[1]}))
+		var bonus_boost := int(round(Game.gift_boost(m, opt[1])))
+		var b2 := UI.button("%s · +%d" % [U.money(opt[0]), bonus_boost], "cash", "", on_pick.bind({"kind": "bonus", "amount": opt[0], "boost": opt[1]}))
 		b2.disabled = float(opt[0]) > Game.funds
 		b2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b2.tooltip_text = "+%d contentment" % int(round(Game.gift_boost(m, opt[1])))
+		b2.tooltip_text = "+%d contentment" % bonus_boost
 		row.add_child(b2)
 	v.add_child(row)
 	if float(m.gift_fatigue) > 10.0:
 		v.add_child(UI.icon_label("info", "%s is getting used to treats. They're less effective right now." % m.name.get_slice(" ", 0), UITheme.MUTED, "Small"))
 	return v
+
+
+## Treats for everyone at once: a cheap night out or a pricey spa weekend.
+func _band_treat_dialog() -> void:
+	var v := UI.vbox(14)
+	v.add_child(UI.label("TREAT THE BAND", "Caps", UITheme.ACCENT))
+	v.add_child(UI.label("Lift everyone's spirits at once", "H2"))
+	v.add_child(UI.label("Treats work less well if you overdo them. Funds: %s" % U.money(Game.funds), "BodyMuted", null, true))
+	for i in InstrumentData.BAND_TREATS.size():
+		var t: Dictionary = InstrumentData.BAND_TREATS[i]
+		var cost := Game.band_treat_cost(i)
+		var row := UI.panel("CardFlat")
+		var h := UI.hbox(14)
+		h.add_child(Icons.make(t.icon, 30, UITheme.GOLD))
+		var tv := UI.vbox(2)
+		tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tv.add_child(UI.label(t.name, "H3"))
+		var eff := "+%d contentment each" % int(t.boost)
+		eff += " · tiredness gone" if float(t.fatigue) < 0.0 else " · a bit hungover"
+		tv.add_child(UI.label(eff, "Caps", UITheme.GOOD))
+		tv.add_child(UI.label(t.desc, "Small", null, true))
+		h.add_child(tv)
+		var b := UI.button(U.money(cost), "funds", "Gold", func():
+			if not main.close_modal(v):
+				return
+			var txt := Game.treat_band(i)
+			if txt != "":
+				main.show_toast(txt, "good", 6.0))
+		b.disabled = cost > Game.funds
+		b.custom_minimum_size.x = 130
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
+		row.add_child(h)
+		v.add_child(row)
+	v.add_child(UI.button("Close", "x", "Ghost", func(): main.close_modal(v)))
+	main.open_modal(v, 680, true)
 
 
 func _treat_dialog(mid: String) -> void:
@@ -185,18 +226,18 @@ func _treat_dialog(mid: String) -> void:
 	iv.add_child(MusicianView.happy_block(m, 260))
 	h.add_child(iv)
 	v.add_child(h)
-	var modal: Control
 	v.add_child(treat_options(main, mid, func(choice: Dictionary):
+		if not main.close_modal(v):
+			return
 		var txt := ""
 		if choice.kind == "gift":
 			txt = Game.give_gift(mid, int(choice.idx))
 		else:
 			txt = Game.give_bonus(mid, float(choice.amount), float(choice.boost))
 		if txt != "":
-			main.show_toast(txt, "good")
-		main.close_modal(modal)))
-	v.add_child(UI.button("Close", "x", "Ghost", func(): main.close_modal(modal)))
-	modal = main.open_modal(v, 660, true)
+			main.show_toast(txt, "good", 5.0)))
+	v.add_child(UI.button("Close", "x", "Ghost", func(): main.close_modal(v)))
+	main.open_modal(v, 660, true)
 
 
 func _genre_dialog() -> void:
@@ -208,7 +249,6 @@ func _genre_dialog() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
-	var modal: Control
 	for g in Data.genres:
 		if g.id == Game.genre:
 			continue
@@ -216,15 +256,16 @@ func _genre_dialog() -> void:
 		var fans_lost := float(cost.fans)
 		var lis_lost := float(cost.listeners)
 		var b := UI.button("%s  ·  −%s fans, −%s listeners" % [g.name, U.num(fans_lost), U.num(lis_lost)], "note", "", func():
-			main.close_modal(modal)
+			if not main.close_modal(v):
+				return
 			main.confirm("Go %s?" % g.name, "You'll lose about [b]%s fans[/b] and [b]%s listeners[/b]." % [U.num(fans_lost), U.num(lis_lost)], "CHANGE GENRE", func(): Game.change_genre(g.id), "swap"))
 		b.add_theme_color_override("icon_normal_color", Color(g.color))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_child(b)
 	v.add_child(grid)
-	v.add_child(UI.button("Keep it as it is", "x", "Ghost", func(): main.close_modal(modal)))
-	modal = main.open_modal(v, 820, true)
+	v.add_child(UI.button("Keep it as it is", "x", "Ghost", func(): main.close_modal(v)))
+	main.open_modal(v, 820, true)
 
 
 static func _fame_note(m: Dictionary) -> String:

@@ -16,7 +16,8 @@ Built with **Godot 4.7** (2D, GL Compatibility renderer) for **PC and mobile**.
 2. Open Godot → **Import** → select this folder's `project.godot`.
 3. Press **F5** (Run Project).
 
-The game is landscape-only. The UI scales with the window (`canvas_items` stretch,
+The game is landscape-only. On desktop the window opens at 1600x1200 (4:3), or smaller if the
+screen can't fit that. The UI scales with the window (`canvas_items` stretch,
 `expand` aspect), so it works from 16:9 monitors to 20:9 phones and 4:3 tablets.
 There's also an Interface Size setting (S/M/L/XL); phones default to L.
 
@@ -34,8 +35,12 @@ Install the export templates first (*Editor → Manage Export Templates*), then 
 | iOS | Your Apple Team ID in the iOS preset, then build the exported Xcode project. |
 | Web | Nothing (single-threaded build, so no special server headers needed). |
 
-Saves live in `user://` (`bm27_save.json`, `bm27_halloffame.json`, `settings.cfg`).
-The game autosaves every week and when a phone sends the app to the background.
+Saves live in `user://` (`bm27_save.dat`, `bm27_halloffame.json`, `settings.cfg`). The career
+save is binary and zstd-compressed, written to a `.tmp` file first, and the previous save is kept
+as `bm27_save.dat.bak` in case the new one is damaged. An old `bm27_save.json` still loads.
+The game autosaves once each week's events are dealt with, and, if anything has changed, when
+a phone sends the app to the background or a browser tab loses focus (on the web even with
+autosave off, as a closing tab gets no other chance to save).
 
 ---
 
@@ -62,11 +67,11 @@ The game autosaves every week and when a phone sends the app to the background.
 | Famous enough: stars approach you at up to 50% off | `Events._star_offer` |
 | Fortnightly newspaper; you start in the small print and work up to the headline | `Events.queue_news`, `EventView._news` |
 | Rival bands (spoofs and locals) in your genre and fame range | `scripts/data/band_data.gd`, Scene page |
-| Producers (rubbish to genius), the It Factor, local (Top 10) and national (Top 20) charts, a weekly position with movement, dropped singles shown for one more week, archive | `Charts`, producer/name events, Charts and Releases pages |
+| Producers (rubbish to genius), the It Factor, local (Top 10) and national (Top 30) charts, a weekly position with movement, dropped singles shown for one more week, archive | `Charts`, producer/name events, Charts and Releases pages |
 | Two Top-20 singles → album deal, album sales worth 5× | `Events` label offer, Album Top 20 |
 | Documentary and concert film deals | `Events.roll_weekly` |
 | Fans collapsing → members leave (with 2–3 replacements offered) or the band splits (game over) | `WeekSim._check_endings`, `Events.queue_member_left` |
-| Final Tour (6 months, bigger crowds and merch) → retirement | Home page once eligible (2 years together, fame 35+) |
+| Final Tour (6 months, bigger crowds and merch) → retirement | Optional. Home page once eligible (10 years together, fame 35+); otherwise carry on as long as the band lasts |
 | Name the band: 4 genre-appropriate suggestions or your own | `scripts/screens/band_name_screen.gd`, `NameData` |
 
 ### The public base
@@ -122,12 +127,14 @@ and every game shakes the scenes up a little so no two maps sound the same.
 - **Gig clashes**: a rival in your genre playing across town can pinch your crowd.
 - **Genre trends** that shift monthly (Scene page). Seven genres: Rock, Heavy Metal, Grunge, Punk, Britpop, Indie and Alt Rock. Every musician has a favourite and a second favourite; either one matching the band's genre makes them play better and stay happier.
 - **Song feel**: when you name a single or album you set its feel, from Poppy (fast climber, broad appeal, may annoy purists, occasionally a sleeper hit) to Dial Up To 11 (slow burner, genre lovers adore it, love-it-or-hate-it).
-- **Charts**: National Top 20, Local Top 10, Album Top 20, and a record book of the most weeks at No.1. Titles never appear twice in the charts.
+- **Charts**: National Top 30, Local Top 10, Album Top 20, and a record book of the most weeks at No.1. Charts are ranked on weekly sales (shown on the chart page); a new release charts once its first week of sales is in. Titles never appear twice in the charts.
 - **The critic** is tougher than the crowd and always has one piece of advice. A bad review hardly matters for a new band (it's still a mention in the paper), but once you're famous a three-star review costs you.
 - **Random events**: dead vans, flooded rehearsal rooms, viral clips, advert offers, dodgy kebabs.
 - **Member fame**: each member has their own fame. Singers catch the most spotlight. Past 55, famous members start doing things: dressing-room demands, tabloid scandals, solo-album rumours… or opening a school, fronting a charity single, speaking up for a country nobody covers. Happy members lean towards the good stuff.
 - **Hidden potential**: you see a range until someone joins (Jam the *Talent Spotter* sees it exactly).
-- **Hall of Fame** with a legacy score, plus three difficulty levels.
+- **Treat the band**: a Night on the Town or a Spa Weekend lifts everyone at once (Band page), alongside gifts and bonuses for individuals.
+- **New talent every January**: young hopefuls join the market and the oldest free agents retire, with an inbox tip about one to watch.
+- **Hall of Fame** with a legacy score, plus three difficulty levels. A career keeps the difficulty it started on.
 
 ---
 
@@ -152,7 +159,7 @@ tools/version.sh         Version numbers (see "Versions"); git hooks in .githook
 
 ### Design and performance notes
 
-- **No image assets**: icons, portraits, the logo, the stage and the newspaper are vector
+- **Almost no image assets**: apart from the Badger-soft logo (`assets/images`), icons, portraits, the stage and the newspaper are vector
   SVG generated in code and rasterised once (cached), so they're sharp on any screen
   and the exported game is under 1 MB.
 - **Low-processor mode** is on: the game only redraws when something changes, which
@@ -199,13 +206,35 @@ godot --path . -- --autotest --out=res://tests/shots
 #   --gigshots              play a career and capture gig night at a small, medium and big venue
 #                           (use --resolution 1440x1900 to fit the whole screen)
 
+# Regression checks for the P1 fixes in TODO.md (saves, charts, begging, toasts, NEXT WEEK, fonts)
+godot --headless --path . res://tests/p1_test.tscn
+
+# Regression checks for the P2 fixes (event ids, seeded replays, new talent,
+# saving less often, crowd maths, modals, tooltips, empty states)
+godot --headless --path . res://tests/p2_test.tscn
+
 # Public base performance and save size
 godot --headless --path . res://tests/perf_check.tscn
+
+# Soak test: many full careers (bot, lazy and chaos managers) with invariant
+# checks every week and a save/load round trip every 50 weeks
+godot --headless --path . res://tests/soak_test.tscn -- --careers=12 --weeks=600 --seed=1
+#   --style=bot|lazy|chaos|mixed   --autosave (keep weekly autosaves on)
+
+# Where the time goes in a late-career week (and the UI's heavy calls)
+godot --headless --path . res://tests/profile_week.tscn -- --warmup=400 --weeks=100
 ```
+
+Running several headless tests at once? Give each its own `XDG_DATA_HOME` so they
+don't share one `user://` save.
+
+The review of v0.12.0 (bugs, speed-ups, dead and duplicate code) is in
+[TODO.md](TODO.md), with ideas for later in [GAMEPLAY_SUGGESTIONS.md](GAMEPLAY_SUGGESTIONS.md).
 
 ## Credits
 
 Game design and code by Badger-soft. Fonts: Bebas Neue, Barlow, Barlow Condensed and
-Playfair Display, all under the SIL Open Font License (see `assets/fonts/`).
+Playfair Display, all under the SIL Open Font License (see `assets/fonts/`). The ★ and ♥
+symbols come from DejaVu Sans (Bitstream Vera licence, `assets/fonts/LICENSE-BM27Symbols.txt`).
 All bands, musicians, venues, albums and publications are fictional parodies.
 No badgers were harmed.

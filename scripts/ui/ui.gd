@@ -41,7 +41,8 @@ static func button(text: String, icon: String = "", variation: String = "", cb: 
 	if variation != "":
 		b.theme_type_variation = variation
 	b.custom_minimum_size.y = 44
-	b.focus_mode = Control.FOCUS_NONE if OS.has_feature("mobile") else Control.FOCUS_ALL
+	# No focus ring left on whatever was tapped last.
+	b.focus_mode = Control.FOCUS_NONE if Settings.is_phone() else Control.FOCUS_ALL
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	if cb.is_valid():
 		b.pressed.connect(cb)
@@ -54,6 +55,42 @@ static func hbox(sep: int = 12, children: Array = []) -> HBoxContainer:
 	for c in children:
 		b.add_child(c)
 	return b
+
+
+## A row that wraps onto more lines when it runs out of width, instead of
+## making its parent wider (tags and chips on narrow screens).
+static func flow(h_sep: int = 8, v_sep: int = 4, children: Array = []) -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", h_sep)
+	f.add_theme_constant_override("v_separation", v_sep)
+	for c in children:
+		f.add_child(c)
+	return f
+
+
+## Gives a control a tooltip. Labels and meters ignore the mouse by default,
+## and a control that ignores the mouse never shows its tooltip. On touch
+## screens main.gd shows it when the control is tapped.
+static func tip(c: Control, text: String) -> Control:
+	c.tooltip_text = text
+	if c.mouse_filter == Control.MOUSE_FILTER_IGNORE:
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
+	return c
+
+
+## Makes a label `lines` lines tall whatever its text. Measured once it's in
+## the tree: before that it only knows the default font.
+static func fixed_lines(l: Label, lines: int) -> Label:
+	l.max_lines_visible = lines
+	l.ready.connect(func(): l.custom_minimum_size.y = l.get_line_height() * lines + 4, CONNECT_ONE_SHOT)
+	return l
+
+
+## Lets a label shrink below its text, ending in "…" when it doesn't fit.
+static func clip(l: Label) -> Label:
+	l.clip_text = true
+	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return l
 
 
 static func vbox(sep: int = 12, children: Array = []) -> VBoxContainer:

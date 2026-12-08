@@ -26,7 +26,7 @@ static func roll_weekly(_rep: Dictionary) -> void:
 		var outlets: Array = []
 		for i in MediaData.OUTLETS.size():
 			if float(MediaData.OUTLETS[i].fame) <= f:
-				outlets.append(i)
+				outlets.append(MediaData.OUTLETS[i].id)
 		if not outlets.is_empty():
 			var top: Array = outlets.slice(maxi(0, outlets.size() - 3))
 			Game.queue.append({"type": "interview", "outlet": top.pick_random()})
@@ -44,6 +44,7 @@ static func roll_weekly(_rep: Dictionary) -> void:
 			pool.shuffle()
 			var opts: Array = pool.slice(0, mini(3, pool.size()))
 			opts.sort()
+			opts = opts.map(func(i): return MediaData.PRODUCERS[i].id)
 			flags.last_producer_week = wk
 			Game.queue.append({"type": "producer", "options": opts})
 	# Record label album offers (2+ top 20 singles).
@@ -56,22 +57,28 @@ static func roll_weekly(_rep: Dictionary) -> void:
 		if not labels.is_empty():
 			flags.last_label_week = wk
 			var idx: int = labels[maxi(0, labels.size() - 1 - randi_range(0, 1))]
-			Game.queue.append({"type": "label", "label": idx})
+			Game.queue.append({"type": "label", "label": MediaData.LABELS[idx].id})
 	# A star wants to join.
-	if _decisions_queued() < 2 and f >= 55.0 and wk - int(flags.last_star_week) >= 12 and randf() < 0.05:
+	# Rare: a star approaches you every year or two at most.
+	if _decisions_queued() < 2 and f >= 55.0 and wk - int(flags.last_star_week) >= 40 and randf() < 0.015:
 		var ev := _star_offer()
 		if not ev.is_empty():
 			flags.last_star_week = wk
 			Game.queue.append(ev)
-	# Documentary and concert film.
-	if _decisions_queued() < 2 and not bool(flags.doc_done) and int(flags.famous_weeks) >= 24 and randf() < 0.08:
+	# Documentary and concert film: only for bands that have been around five
+	# years or more, and not often (at least half a year between offers).
+	var screen_ok := Game.band_age() >= 5 * U.WEEKS_PER_YEAR and wk - int(flags.get("last_media_week", -99)) >= 26
+	if screen_ok and _decisions_queued() < 2 and not bool(flags.doc_done) and int(flags.famous_weeks) >= 24 and randf() < 0.03:
+		flags.last_media_week = wk
 		var fee := roundf((250000.0 + f * 8000.0) * randf_range(0.8, 1.3) / 1000.0) * 1000.0
-		Game.queue.append({"type": "doc", "fee": fee, "title": MediaData.DOC_TITLES.pick_random().replace("{band}", Game.band_name)})
-	if _decisions_queued() < 2 and not bool(flags.film_done) and f >= 72.0 and int(Game.stats.best_venue) >= 11 and randf() < 0.1:
+		Game.queue.append({"type": "doc", "fee": fee, "title": Game.cityize(MediaData.DOC_TITLES.pick_random().replace("{band}", Game.band_name))})
+	if screen_ok and int(flags.get("last_media_week", -99)) != wk and _decisions_queued() < 2 and not bool(flags.film_done) \
+			and f >= 72.0 and int(Game.stats.best_venue) >= 11 and randf() < 0.03:
+		flags.last_media_week = wk
 		var fee2 := roundf((500000.0 + f * 12000.0) * randf_range(0.8, 1.3) / 1000.0) * 1000.0
 		var vname: String = Data.gig_venue(int(Game.stats.best_venue)).name
 		Game.queue.append({"type": "film", "fee": fee2, "venue": vname,
-			"title": MediaData.FILM_TITLES.pick_random().replace("{band}", Game.band_name).replace("{venue}", vname)})
+			"title": Game.cityize(MediaData.FILM_TITLES.pick_random().replace("{band}", Game.band_name).replace("{venue}", vname))})
 	# Famous members get up to things, good and bad.
 	if _decisions_queued() < 2 and wk - int(flags.get("last_fame_week", -99)) >= 4:
 		var ev3 := _fame_event()
@@ -135,15 +142,13 @@ static func _random_event() -> Dictionary:
 		weights.append(w)
 	if pool.is_empty():
 		return {}
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	var idx: int = pool[rng.rand_weighted(PackedFloat32Array(weights))]
+	var idx: int = pool[U.weighted_index(weights)]
 	var e2: Dictionary = MediaData.RANDOM_EVENTS[idx]
 	if e2.get("bad", false):
 		Game.flags.last_bad_event_week = Game.week
 	seen[e2.id] = Game.week
 	Game.flags.event_seen = seen
-	var ev := {"type": "random", "idx": idx}
+	var ev := {"type": "random", "id": e2.id}
 	if e2.get("member", false):
 		ev.mid = Game.members().pick_random().id
 	var locals: Array = Game.rivals.filter(func(r): return bool(r.local))
@@ -151,9 +156,42 @@ static func _random_event() -> Dictionary:
 	return ev
 
 
-## The definition behind a "random" or "fame" event.
+## The definition behind a "random" or "fame" event ({} if an update
+## removed it). Older saves stored the position as "idx".
 static func event_def(ev: Dictionary) -> Dictionary:
-	return MediaData.FAME_EVENTS[int(ev.idx)] if ev.type == "fame" else MediaData.RANDOM_EVENTS[int(ev.idx)]
+	var table: Array = MediaData.FAME_EVENTS if ev.type == "fame" else MediaData.RANDOM_EVENTS
+	return MediaData.find(table, ev.get("id", ev.get("idx")))
+
+
+## False for a queued event that can't be shown any more: its data was
+## removed in an update, or the band member it's about has left since it
+## was queued (an earlier event in the same week let them go).
+static func still_valid(ev: Dictionary) -> bool:
+	match ev.get("type", ""):
+		"random", "fame":
+			if event_def(ev).is_empty():
+				return false
+		"interview":
+			if MediaData.find(MediaData.OUTLETS, ev.get("outlet")).is_empty():
+				return false
+		"label":
+			if MediaData.find(MediaData.LABELS, ev.get("label")).is_empty():
+				return false
+		"producer":
+			ev.options = (ev.options as Array).filter(func(k): return not MediaData.find(MediaData.PRODUCERS, k).is_empty())
+			if ev.options.is_empty():
+				return false
+	if ev.has("mid") and ev.type in ["random", "fame", "complaint"]:
+		var m: Dictionary = Game.musicians.get(ev.mid, {})
+		if m.is_empty() or m.status != "band":
+			if ev.type != "random":
+				return false
+			# Someone else in the band can have the birthday instead.
+			var mems := Game.members()
+			if mems.is_empty():
+				return false
+			ev.mid = mems.pick_random().id
+	return true
 
 
 static func _fame_event() -> Dictionary:
@@ -174,7 +212,7 @@ static func _fame_event() -> Dictionary:
 			continue
 		m.last_fame_event = Game.week
 		var locals: Array = Game.rivals.filter(func(r): return float(r.fame) >= 30.0)
-		return {"type": "fame", "idx": pool.pick_random(), "mid": m.id,
+		return {"type": "fame", "id": MediaData.FAME_EVENTS[pool.pick_random()].id, "mid": m.id,
 			"rival": locals.pick_random().name if not locals.is_empty() else "another band",
 			"country": MediaData.CAUSE_COUNTRIES.pick_random()}
 	return {}
@@ -215,7 +253,9 @@ static func queue_news() -> void:
 	var h2 := _fresh(MediaData.MEGA_HEADLINES, recent, "h")
 	var headline := _fill(MediaData.MEGA_HEADLINES[h1], b1, b2)
 	var second := _fill(MediaData.MEGA_HEADLINES[h2], b3, b1)
-	var sub: String = MediaData.MEGA_SUBS[_fresh(MediaData.MEGA_SUBS, recent, "s")].replace("{n}", str(randi_range(3, 40)))
+	var n := randi_range(3, 40)
+	var sub: String = MediaData.MEGA_SUBS[_fresh(MediaData.MEGA_SUBS, recent, "s")] \
+		.replace("{nth}", U.ordinal(n)).replace("{n}", str(n))
 	# Your story: a fresh gig review first, then chart news, then gossip.
 	var mems := Game.members()
 	var member_name: String = mems.pick_random().name if not mems.is_empty() else "the manager"
@@ -389,12 +429,14 @@ static func resolve(ev: Dictionary, choice: Variant) -> Dictionary:
 
 
 static func _resolve_interview(ev: Dictionary, tone: Variant) -> Dictionary:
-	var o: Dictionary = MediaData.OUTLETS[int(ev.outlet)].duplicate()
+	var o: Dictionary = MediaData.find(MediaData.OUTLETS, ev.outlet).duplicate()
 	o.name = Game.cityize(o.name)
 	if tone == "decline":
 		return _res("Interview declined", "You let %s down gently. They'll find someone else." % o.name, "x")
 	# Local press reaches your city, regional TV your region, the rest the nation.
-	var scope := Public.SCOPE_LOCAL if int(ev.outlet) <= 5 else (Public.SCOPE_REGION if int(ev.outlet) == 6 else Public.SCOPE_REACH)
+	var scope: int = {"local": Public.SCOPE_LOCAL, "region": Public.SCOPE_REGION}.get(o.scope, Public.SCOPE_REACH)
+	# Measured before the tone's effects, so a backfire shows the listeners lost.
+	var before := Game.listeners
 	Game.stats.interviews = int(Game.stats.interviews) + 1
 	var base: float = float(o.reach) * randf_range(0.7, 1.3) * (0.5 + Game.band_score() / 200.0)
 	var gained := 0.0
@@ -431,7 +473,6 @@ static func _resolve_interview(ev: Dictionary, tone: Variant) -> Dictionary:
 				Game.buzz += 1.0
 				kind = "bad"
 				text = MediaData.TONE_RESULTS.wild_bad.pick_random()
-	var before := Game.listeners
 	if gained > 0.0:
 		Game.public.add_listeners(gained, scope)
 		Game.public.pulse(scope, 0.01 + float(o.fame) / 3000.0)
@@ -491,10 +532,9 @@ static func _resolve_left(ev: Dictionary, choice: Variant) -> Dictionary:
 
 
 static func _resolve_producer(ev: Dictionary, choice: Variant) -> Dictionary:
-	var idx := int(choice)
-	if idx < 0:
+	var p: Dictionary = {} if (choice is int or choice is float) and choice < 0 else MediaData.find(MediaData.PRODUCERS, choice)
+	if p.is_empty():
 		return _res("Not this time", "You turned down the studio time. Maybe the songs need more work anyway.", "x")
-	var p: Dictionary = MediaData.PRODUCERS[idx]
 	if not Game.spend(float(p.fee), "the producer"):
 		return _res("Can't afford it", "%s wants paying up front. You haven't got it." % p.name, "funds", "bad")
 	var actual := clampf(float(p.quality) + randf_range(-12.0, 8.0), 5.0, 100.0)
@@ -512,7 +552,7 @@ static func _resolve_producer(ev: Dictionary, choice: Variant) -> Dictionary:
 
 
 static func _resolve_label(ev: Dictionary, choice: Variant) -> Dictionary:
-	var l: Dictionary = MediaData.LABELS[int(ev.label)]
+	var l: Dictionary = MediaData.find(MediaData.LABELS, ev.label)
 	if choice != "accept":
 		return _res("Deal declined", "You told %s you're keeping your options open." % l.name, "x")
 	var adv := float(l.advance) * Settings.income_mult()
@@ -548,16 +588,15 @@ static func _resolve_name(ev: Dictionary, title: Variant) -> Dictionary:
 		Game.flags.pending_album = data
 		Game.add_inbox("Into the studio", "Recording of '%s' has begun with %s. Out in 3 weeks." % [t, ev.producer], "disc")
 		return _res("Recording '%s'" % t, "The band have decamped to the studio with %s. The album will be released in 3 weeks." % ev.producer, "disc", "good")
-	var rel := release_now(data)
-	var pos_txt := "It's entered the national chart at number %d!" % int(rel.nat_pos) if int(rel.nat_pos) > 0 else "It hasn't cracked the national Top 20 yet."
-	if int(rel.local_pos) > 0:
-		pos_txt += " Local chart: number %d." % int(rel.local_pos)
+	release_now(data)
+	var pos_txt := "It's in the shops now. The charts are decided by sales, so you'll see where it lands once the first week's sales are in, in next week's report."
 	return _res("'%s' is out!" % t, "Produced by %s.\n\n%s" % [ev.producer, pos_txt], "vinyl", "good")
 
 
 ## Per feel (Charts.FEELS order): chart power, new listeners, and who they are
 ## (breadth: +1 catchy and broad .. -1 genre lovers only).
 const FEEL_POWER := [1.2, 1.1, 1.0, 0.95, 1.0]
+const ALBUM_POWER := 0.6
 const FEEL_LISTENERS := [1.6, 1.3, 1.0, 0.8, 0.7]
 const FEEL_BREADTH := [1.0, 0.5, 0.0, -0.5, -1.0]
 
@@ -574,10 +613,14 @@ static func release_now(data: Dictionary) -> Dictionary:
 	if feel == 4:
 		# Love it or hate it.
 		power *= randf_range(0.5, 1.6)
+	if data.kind == "album":
+		# Albums are a bigger ask than a single: a first album might scrape
+		# the lower reaches of the chart, or miss it altogether.
+		power *= ALBUM_POWER
 	var rel := {
 		"id": Game.uid("r"), "kind": data.kind, "title": data.title, "week": Game.week, "quality": q, "it": it,
 		"producer": data.producer, "nat_base": q * national_reach(f) * it * (0.85 + 0.15 * Game.trend()) * power,
-		"local_base": q * (0.5 + f / 40.0) * it * power, "feel": feel,
+		"local_base": q * (0.35 + f / 70.0) * it * power, "feel": feel,
 		# Now and then a catchy song comes roaring back weeks later.
 		"sleeper": randi_range(7, 12) if feel == 0 and randf() < 0.06 else -1,
 		"nat_pos": 0, "local_pos": 0, "last_nat": 0, "last_local": 0,
@@ -601,7 +644,9 @@ static func release_now(data: Dictionary) -> Dictionary:
 ## Bands nobody outside their home town knows struggle to chart nationally.
 static func national_reach(f: float) -> float:
 	var spread: float = [0.45, 0.75, 1.0][clampi(Game.reach_stage(), 0, 2)]
-	return (0.05 + pow(f / 100.0, 1.5) * 1.4) * spread
+	# Tops out around the biggest rival records, so even a famous band needs
+	# a strong song (and some luck) for a No.1.
+	return (0.04 + pow(f / 100.0, 1.5) * 0.9) * spread
 
 
 static func _resolve_star(ev: Dictionary, choice: Variant) -> Dictionary:
@@ -623,6 +668,8 @@ static func _resolve_random(ev: Dictionary, choice: Variant) -> Dictionary:
 	var c: Dictionary = e.choices[int(choice)]
 	var f := Game.fame()
 	var m: Dictionary = Game.musicians.get(ev.get("mid", ""), {})
+	if not m.is_empty() and m.status != "band":
+		m = {}
 	var mname: String = m.name if not m.is_empty() else "Someone"
 	if c.has("cost_scale"):
 		var cost := random_cost(c)
@@ -650,8 +697,8 @@ static func _resolve_random(ev: Dictionary, choice: Variant) -> Dictionary:
 		Game.public.add_listeners(float(c.listeners_flat), Public.SCOPE_LOCAL if c.get("local", false) else Public.SCOPE_REACH)
 	if c.has("listeners_pct") or c.has("fans_pct"):
 		shift_public(float(c.get("listeners_pct", 0.0)), float(c.get("fans_pct", 0.0)))
-	if c.has("fans_flat"):
-		Game.public.lose(0.02, Public.FAN, 8.0)
+	if c.has("fans_flat") and float(c.fans_flat) < 0.0:
+		Game.public.drop_fans(int(-float(c.fans_flat)))
 	if c.get("skill_loss", false):
 		for mm in Game.members():
 			mm.skill = maxf(1.0, float(mm.skill) - 0.5)
@@ -707,9 +754,8 @@ static func breakup_beg_cost() -> float:
 
 static func _resolve_breakup(choice: Variant) -> Dictionary:
 	if choice == "beg":
-		var cost := breakup_beg_cost()
-		Game.spend(cost, "the peace offering")
-		if randf() < 0.5:
+		# No money, no curry: the peace offering has to be paid for.
+		if Game.spend(breakup_beg_cost(), "the peace offering") and randf() < 0.5:
 			for m in Game.members():
 				m.happy = clampf(float(m.happy) + 22.0, 0.0, 100.0)
 			return _res("Crisis averted", "After a long night, a lot of tears and a curry, the band agree to give it one more go.", "heart", "good")

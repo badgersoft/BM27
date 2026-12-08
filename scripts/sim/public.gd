@@ -79,8 +79,21 @@ var city_tier: Array = []
 var city_active: PackedInt32Array = []
 var engaged: PackedInt32Array = []
 var _dirty := true
+## Bumped by every recount, so anything worked out from the public can tell
+## when it's out of date.
+var version := 0
+var _crowd_cache: Dictionary = {}
+var _crowd_cache_version := -1
+# For expected crowds: how many engaged people in each city and tier have
+# each gig keenness (0-100), so a venue's expected crowd is a sum over
+# cities and tiers instead of a pass over every engaged person.
+var _keen: PackedInt32Array = []        # ((city * 5 + tier) * 101) + gig -> people
+var _keen_sum: PackedFloat64Array = []  # city * 5 + tier -> sum of (0.4 + gig x 0.009)
+var _keen_top: PackedInt32Array = []    # city * 5 + tier -> highest gig keenness
+var _keen_version := -1
 var _taste_genre := ""
 var _taste: PackedFloat32Array = []
+var _hear_w: PackedFloat32Array = []   # per person: (0.3 + variance) x taste, for step()
 
 
 # ================================================================ generation
@@ -346,6 +359,10 @@ func _ensure_taste(genre_id: String) -> void:
 		return
 	_taste = _taste_table(genre_id)
 	_taste_genre = genre_id
+	var ng := genre_ids.size()
+	_hear_w.resize(fanatic.size())
+	for i in fanatic.size():
+		_hear_w[i] = (0.3 + variance[i] * 0.01) * _taste[g1[i] * ng + g2[i]]
 
 
 func _taste_table(genre_id: String) -> PackedFloat32Array:
@@ -411,6 +428,7 @@ func _recount() -> void:
 			eng.append(i)
 	engaged = eng
 	_dirty = false
+	version += 1
 
 
 func _ensure() -> void:
@@ -529,10 +547,18 @@ func step(genre_id: String, quality: float) -> Array:
 		var e: float = exposure[ci]
 		if e <= 0.001 and city_active[ci] == 0:
 			continue
+		var hear_p := e * 0.10 * hear_mult
 		var c: Dictionary = cities[ci]
 		var s: int = c.start
 		for i in range(s, s + int(c.count)):
 			var f: float = fanatic[i]
+			if f == 0.0 and tier[i] == NOT_FAN:
+				# Most people, most weeks: never heard of you, and still haven't.
+				# Only the ones who hear you need any work.
+				if e > 0.0 and randf() < hear_p * _hear_w[i]:
+					fanatic[i] = clampf(randf_range(4.0, 9.0) * quality, 0.0, 100.0)
+					_update_tier(i, true)
+				continue
 			var t: float = _taste[g1[i] * ng + g2[i]]
 			var o: float = variance[i] * 0.01
 			if f < 3.0:
@@ -641,16 +667,20 @@ func scope_cities(scope: int) -> Array:
 	return range(cities.size())
 
 
-func _pick_city(cs: Array) -> int:
+## Running totals of how likely each city is to be picked (bigger and more
+## exposed cities more often), for _pick_city.
+func _city_weights(cs: Array) -> PackedFloat64Array:
+	var cum := PackedFloat64Array()
 	var total := 0.0
 	for c in cs:
 		total += float(cities[c].count) * (0.15 + exposure[c])
-	var x := randf() * total
-	for c in cs:
-		x -= float(cities[c].count) * (0.15 + exposure[c])
-		if x <= 0.0:
-			return c
-	return cs[cs.size() - 1]
+		cum.append(total)
+	return cum
+
+
+func _pick_city(cs: Array, cum: PackedFloat64Array) -> int:
+	var i := cum.bsearch(randf() * cum[cum.size() - 1])
+	return cs[mini(i, cs.size() - 1)]
 
 
 ## Win over `real` new listeners (in real people). Returns people affected.
@@ -663,10 +693,11 @@ func add_listeners(real: float, scope: int = SCOPE_REACH, breadth: float = 0.0) 
 	_ensure_taste(_taste_genre if _taste_genre != "" else genre_ids[0])
 	var n := mini(_people_from_real(real), 3000)
 	var cs := scope_cities(scope)
+	var cum := _city_weights(cs)
 	var added := 0
 	for k in n:
 		for attempt in 6:
-			var c := _pick_city(cs)
+			var c := _pick_city(cs, cum)
 			var i: int = int(cities[c].start) + randi() % int(cities[c].count)
 			if tier[i] >= REGULAR:
 				continue
@@ -736,6 +767,21 @@ func lose(fraction: float, min_tier: int, amount: float) -> void:
 	_dirty = true
 
 
+## Turns `count` fans back into regular listeners: a fan or two put off by
+## something the band did (the neighbours, usually).
+func drop_fans(count: int) -> void:
+	_ensure()
+	var fans: Array = []
+	for i in engaged:
+		if int(tier[i]) == FAN:
+			fans.append(i)
+	for k in mini(count, fans.size()):
+		var j: int = fans.pop_at(randi() % fans.size())
+		fanatic[j] = minf(fanatic[j], DOWN[FAN] - 0.5)
+		_update_tier(j, false)
+	_dirty = true
+
+
 func pulse(scope: int, amount: float) -> void:
 	for c in scope_cities(scope):
 		exposure[c] = clampf(exposure[c] + amount, 0.0, 1.0)
@@ -789,10 +835,27 @@ func preview_genre_change(new_genre: String) -> Vector2:
 ## Counts are in simulated people (see real_of()).
 func gig_crowd(venue_city: int, travel: float, tour: bool, expected: bool = false) -> Dictionary:
 	_ensure()
-	var area := home_area(venue_city)
+	# The expected crowd only changes when the public does, and the Gigs and
+	# Home pages ask for it on every refresh.
+	var key := "%d|%.4f|%s" % [venue_city, travel, tour]
+	if expected:
+		if _crowd_cache_version != version:
+			_crowd_cache.clear()
+			_crowd_cache_version = version
+		if _crowd_cache.has(key):
+			return _crowd_cache[key]
+	var in_area := PackedByteArray()
+	in_area.resize(cities.size())
+	for c in home_area(venue_city):
+		in_area[c] = 1
 	var counts := [0.0, 0.0, 0.0, 0.0, 0.0]
 	var travelled := 0.0
 	var people := PackedInt32Array()
+	if expected:
+		travelled = _expected_crowd(venue_city, travel, tour, in_area, counts)
+		var res := {"counts": counts, "travelled": travelled, "people": people}
+		_crowd_cache[key] = res
+		return res
 	for i in engaged:
 		var t := int(tier[i])
 		var p: float = ATTEND[t]
@@ -800,20 +863,73 @@ func gig_crowd(venue_city: int, travel: float, tour: bool, expected: bool = fals
 			p *= 2.5
 		var pc := int(city[i])
 		if pc != venue_city:
-			var d: float = TRAVEL_REGION[t] if pc in area else TRAVEL_FAR[t]
+			var d: float = TRAVEL_REGION[t] if in_area[pc] == 1 else TRAVEL_FAR[t]
 			d = minf(1.0, d * travel)
 			p *= d
 		p = minf(0.98, p * (0.4 + gig[i] * 0.009))
-		if expected:
-			counts[t] += p
-			if pc != venue_city:
-				travelled += p
-		elif randf() < p:
+		if randf() < p:
 			counts[t] += 1.0
 			people.append(i)
 			if pc != venue_city:
 				travelled += 1.0
 	return {"counts": counts, "travelled": travelled, "people": people}
+
+
+func _build_keen() -> void:
+	var groups := cities.size() * 5
+	_keen = PackedInt32Array()
+	_keen.resize(groups * 101)
+	_keen_sum = PackedFloat64Array()
+	_keen_sum.resize(groups)
+	_keen_top = PackedInt32Array()
+	_keen_top.resize(groups)
+	for i in engaged:
+		var gi := int(city[i]) * 5 + int(tier[i])
+		var g := int(gig[i])
+		_keen[gi * 101 + g] += 1
+		_keen_sum[gi] += 0.4 + g * 0.009
+		if g > _keen_top[gi]:
+			_keen_top[gi] = g
+	_keen_version = version
+
+
+## Adds the expected crowd from every city to `counts`, by tier, and returns
+## how many of them travelled from another city.
+func _expected_crowd(venue_city: int, travel: float, tour: bool, in_area: PackedByteArray, counts: Array) -> float:
+	if _keen_version != version:
+		_build_keen()
+	var travelled := 0.0
+	for pc in cities.size():
+		for t in range(1, 5):
+			var e := _expected_group(pc, t, venue_city, travel, tour, in_area)
+			counts[t] += e
+			if pc != venue_city:
+				travelled += e
+	return travelled
+
+
+## Expected people from one city and tier: the same odds gig_crowd rolls for
+## each person, summed.
+func _expected_group(pc: int, t: int, venue_city: int, travel: float, tour: bool, in_area: PackedByteArray) -> float:
+	var gi := pc * 5 + t
+	if _keen_sum[gi] == 0.0:
+		return 0.0
+	var p: float = ATTEND[t]
+	if tour and t <= REGULAR:
+		p *= 2.5
+	if pc != venue_city:
+		var d: float = TRAVEL_REGION[t] if in_area[pc] == 1 else TRAVEL_FAR[t]
+		p *= minf(1.0, d * travel)
+	if p * (0.4 + _keen_top[gi] * 0.009) <= 0.98:
+		return p * _keen_sum[gi]
+	# Some of this group would be capped at 98%: count each keenness.
+	var e := 0.0
+	var base := gi * 101
+	for g in _keen_top[gi] + 1:
+		var k := _keen[base + g]
+		if k > 0:
+			e += k * minf(0.98, p * (0.4 + g * 0.009))
+	return e
 
 
 ## After the gig: the crowd's verdict changes how they feel, and the best
@@ -875,8 +991,18 @@ func apply_gig(people: PackedInt32Array, admit: float, crowd: float, venue_city:
 
 # ============================================================== reporting
 
+## Surname initials, weighted roughly like British surnames (lots of S, B,
+## H, M; hardly any Q or Z).
+const INITIALS := "SSSSSSSSSSBBBBBBBBBHHHHHHHHMMMMMMMMCCCCCCCWWWWWWWPPPPPGGGGGRRRRRTTTTTDDDDLLLLJJJKKKAAAFFFEENNOYIV"
+
+
+## A person's surname initial, fixed for the game: "Dave C".
+func initial(i: int) -> String:
+	return INITIALS[absi(hash(i * 7919 + seed_val)) % INITIALS.length()]
+
+
 func person(i: int) -> Dictionary:
-	return {"id": i, "name": names[name_idx[i]], "gender": "f" if gender[i] == 0 else "m", "age": int(age[i]),
+	return {"id": i, "name": "%s %s" % [names[name_idx[i]], initial(i)], "gender": "f" if gender[i] == 0 else "m", "age": int(age[i]),
 		"city": city_name(int(city[i])), "region": region_name(region_of(int(city[i]))),
 		"fav": genre_ids[g1[i]], "second": genre_ids[g2[i]], "gig": int(gig[i]), "variance": int(variance[i]),
 		"loyalty": int(loyalty[i]), "fanatic": fanatic[i], "tier": int(tier[i]), "months": fan_weeks[i] / 4}
@@ -885,15 +1011,29 @@ func person(i: int) -> Dictionary:
 ## The biggest fans, most devoted first.
 func top_fans(n: int = 25) -> Array:
 	_ensure()
-	var idx: Array = []
+	# One pass keeping the best n (sorting every fan took ~40 ms a refresh
+	# late in a career).
+	var best: Array = []   # people, best first
+	var floor_f := -1.0
 	for i in engaged:
-		if int(tier[i]) >= FAN:
-			idx.append(i)
-	idx.sort_custom(func(a, b): return fanatic[a] > fanatic[b] if absf(fanatic[a] - fanatic[b]) > 0.01 else fan_weeks[a] > fan_weeks[b])
-	var out: Array = []
-	for i in idx.slice(0, n):
-		out.append(person(i))
-	return out
+		if int(tier[i]) < FAN or fanatic[i] < floor_f:
+			continue
+		var pos := best.size()
+		while pos > 0 and _fan_before(i, best[pos - 1]):
+			pos -= 1
+		if pos >= n:
+			continue
+		best.insert(pos, i)
+		if best.size() > n:
+			best.pop_back()
+		if best.size() == n:
+			floor_f = fanatic[best[n - 1]]
+	return best.map(func(i): return person(i))
+
+
+## Bigger fans first; between equals, whoever has been a fan longer.
+func _fan_before(a: int, b: int) -> bool:
+	return fanatic[a] > fanatic[b] or (fanatic[a] == fanatic[b] and fan_weeks[a] > fan_weeks[b])
 
 
 ## Age bands and gender of people at or above a tier.

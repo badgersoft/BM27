@@ -26,7 +26,8 @@ func _ready() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.add_child(UI.label(str(e.band), "H3"))
 		var ending := "Retired legends" if e.ending == "retired" else "Split up"
-		info.add_child(UI.label("%s · managed by %s · %s together · %s" % [e.genre, e.manager, U.duration(int(e.weeks)), ending], "BodyMuted", null, true))
+		var diff := (" · %s" % e.difficulty) if e.has("difficulty") else ""
+		info.add_child(UI.label("%s · managed by %s · %s together · %s%s" % [e.genre, e.manager, U.duration(int(e.weeks)), ending, diff], "BodyMuted", null, true))
 		h.add_child(info)
 		h.add_child(_mini("star", "Peak fame", str(int(e.peak_fame))))
 		h.add_child(_mini("chart", "Best single", "#%d" % int(e.best_nat) if int(e.best_nat) > 0 else "-"))

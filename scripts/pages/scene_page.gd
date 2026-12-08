@@ -41,9 +41,9 @@ func _band_row(r: Dictionary) -> Control:
 	var h := UI.hbox(12)
 	var you: bool = r.get("you", false)
 	var n := UI.label(r.name, "Strong", UITheme.GOLD if you else UITheme.TEXT)
-	n.custom_minimum_size.x = 230
-	n.clip_text = true
-	n.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# A fixed name column lines the meters up, but leaves room on narrow screens.
+	n.custom_minimum_size.x = 230 if get_viewport().get_visible_rect().size.x >= 1100 else 140
+	UI.clip(n)
 	h.add_child(n)
 	if r.has("genre") and not you:
 		h.add_child(UI.genre_chip(r.genre))
