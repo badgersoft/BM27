@@ -231,6 +231,12 @@ func _update_next() -> void:
 # -------------------------------------------------------------- next week
 
 func _on_next() -> void:
+	# NEXT WEEK can only be pressed with no modal open, so if events are
+	# still "processing" an event screen failed before it finished. Drop
+	# that event and carry on rather than ignoring the button for good.
+	if _processing and not main.has_modal():
+		_processing = false
+		Game.finish_event()
 	if Game.has_events():
 		process_events()
 		return
@@ -265,7 +271,9 @@ func process_events() -> void:
 	_next_event()
 
 
+## Shows the next queued event; also the callback for when one is done.
 func _next_event() -> void:
+	Game.finish_event()
 	if Game.game_over:
 		_processing = false
 		go("end")

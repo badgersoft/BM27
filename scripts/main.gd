@@ -195,7 +195,9 @@ func show_toast(text: String, kind: String = "info", duration: float = -1.0) -> 
 	l.custom_minimum_size.x = minf(560.0, 18.0 + text.length() * 9.0)
 	h.add_child(l)
 	p.add_child(h)
+	# Toasts must never swallow taps meant for what's underneath them.
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	toast_box.add_child(p)
 	var tw := create_tween()

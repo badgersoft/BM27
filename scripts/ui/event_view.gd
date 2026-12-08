@@ -613,7 +613,11 @@ static func _breakup(main: Control, ev: Dictionary, done: Callable) -> void:
 	v.add_child(UI.label("The fans are drifting away and the band are miserable. They've called a meeting in the pub, and it's not about the next gig. They think it's time to call it a day.", "Body", null, true))
 	var m: Control
 	var cost := Events.breakup_beg_cost()
-	v.add_child(_choice_button("Beg them to stay (curry and a peace offering: %s)" % U.money(cost), "heart", "Gold", func(): _choose(main, m, ev, "beg", done)))
+	var broke := Game.funds + 0.001 < cost
+	var beg := "Beg them to stay (curry and a peace offering: %s)" % U.money(cost)
+	if broke:
+		beg += " · you can't afford it"
+	v.add_child(_choice_button(beg, "heart", "Gold", func(): _choose(main, m, ev, "beg", done), broke))
 	v.add_child(_choice_button("Accept it. It's over.", "x", "", func(): _choose(main, m, ev, "accept", done)))
 	m = main.open_modal(v, 680)
 

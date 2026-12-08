@@ -30,6 +30,10 @@ const F_BOLD := preload("res://assets/fonts/Barlow-Bold.ttf")
 const F_COND := preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
 const F_COND_BOLD := preload("res://assets/fonts/BarlowCondensed-Bold.ttf")
 const F_SERIF := preload("res://assets/fonts/PlayfairDisplay.ttf")
+## None of the fonts above has ★ or ♥. Native builds quietly borrow them
+## from a system font, but a web build has no system fonts and shows empty
+## boxes, so every font falls back to this small subset of DejaVu Sans.
+const F_SYMBOLS := preload("res://assets/fonts/BM27Symbols.ttf")
 
 static var _theme: Theme
 static var _serif_black: FontVariation
@@ -83,7 +87,16 @@ static func get_theme() -> Theme:
 	return _theme
 
 
+static func _add_symbol_fallback() -> void:
+	for f: FontFile in [F_DISPLAY, F_REG, F_MED, F_SEMI, F_BOLD, F_COND, F_COND_BOLD, F_SERIF]:
+		var fb: Array[Font] = f.fallbacks
+		if not fb.has(F_SYMBOLS):
+			fb.append(F_SYMBOLS)
+			f.fallbacks = fb
+
+
 static func _build() -> Theme:
+	_add_symbol_fallback()
 	var t := Theme.new()
 	t.default_font = F_MED
 	t.default_font_size = 18

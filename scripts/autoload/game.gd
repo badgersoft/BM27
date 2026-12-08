@@ -6,7 +6,10 @@ extends Node
 signal changed
 signal toast(text: String, kind: String)
 
-const SAVE_PATH := "user://bm27_save.json"
+## Saves are binary and zstd-compressed: exact (JSON rounds floats) and
+## about a third of the size. Older JSON saves still load.
+const SAVE_PATH := "user://bm27_save.dat"
+const OLD_SAVE_PATH := "user://bm27_save.json"
 const HOF_PATH := "user://bm27_halloffame.json"
 const SAVE_VERSION := 5
 const ROLES := ["vocals", "guitar", "bass", "drums"]
@@ -59,6 +62,9 @@ var rivals: Array = []
 var trends: Dictionary = {}
 var inbox: Array = []
 var queue: Array = []
+## The event on screen: out of the queue but not finished with yet. It is
+## saved at the front of the queue, so quitting mid-choice doesn't lose it.
+var current_event: Dictionary = {}
 var report: Dictionary = {}
 var stats: Dictionary = {}
 var flags: Dictionary = {}
@@ -106,6 +112,7 @@ func new_game() -> void:
 	releases = []
 	inbox = []
 	queue = []
+	current_event = {}
 	report = {}
 	stats = {"earned": 0.0, "spent": 0.0, "gigs": 0, "best_rating": 0.0, "peak_fame": 0.0, "best_nat": 0,
 		"best_album": 0, "interviews": 0, "hired": 0, "best_venue": -1, "total_attendance": 0}
@@ -813,15 +820,27 @@ func has_events() -> bool:
 	return not queue.is_empty()
 
 
+## Takes the next event to show. It stays the current event (and in the
+## save) until it is resolved or finish_event() is called.
 func pop_event() -> Dictionary:
 	if queue.is_empty():
+		current_event = {}
 		return {}
-	return queue.pop_front()
+	current_event = queue.pop_front()
+	return current_event
+
+
+## The event on screen has been dealt with (for events with no choice, like
+## news or gig night, closing it is enough).
+func finish_event() -> void:
+	current_event = {}
 
 
 ## Resolve an event choice. Returns a result dict for the UI
 ## ({title, text, icon, kind}) or {} if nothing to show.
 func resolve_event(ev: Dictionary, choice: Variant) -> Dictionary:
+	# Done with it before resolving: the save below must not bring it back.
+	current_event = {}
 	var res := Events.resolve(ev, choice)
 	changed.emit()
 	if Settings.autosave and active and not game_over:
@@ -888,7 +907,10 @@ const INT_KEYS := ["week", "practice_idx", "formed_week", "gig_booked", "gig_mon
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	for path in [SAVE_PATH, SAVE_PATH + ".bak", OLD_SAVE_PATH]:
+		if FileAccess.file_exists(path):
+			return true
+	return false
 
 
 func save_game() -> void:
@@ -897,19 +919,61 @@ func save_game() -> void:
 	var d := {"version": SAVE_VERSION}
 	for k in SAVE_KEYS:
 		d[k] = get(k)
+	if not current_event.is_empty():
+		d.queue = [current_event] + queue
 	d["public"] = public.to_dict()
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(d))
+	_write_save(d)
 
 
-func load_game() -> bool:
-	if not has_save():
-		return false
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+## Writes to a temp file first and only then swaps it in, so a save that is
+## cut short (app killed, battery, tab closed) can't replace a good one.
+## The previous save is kept as a backup.
+func _write_save(d: Dictionary) -> void:
+	var tmp := SAVE_PATH + ".tmp"
+	var f := FileAccess.open_compressed(tmp, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
-		return false
-	var d = JSON.parse_string(f.get_as_text())
+		return
+	f.store_var(d)
+	var ok := f.get_error() == OK
+	f.close()
+	if not ok:
+		_remove_file(tmp)
+		return
+	var bak := SAVE_PATH + ".bak"
+	if FileAccess.file_exists(SAVE_PATH):
+		_remove_file(bak)
+		DirAccess.rename_absolute(_abs(SAVE_PATH), _abs(bak))
+	if DirAccess.rename_absolute(_abs(tmp), _abs(SAVE_PATH)) == OK:
+		_remove_file(OLD_SAVE_PATH)
+
+
+## Loads the save, or its backup if the save is damaged, or an old JSON save.
+func load_game() -> bool:
+	for path in [SAVE_PATH, SAVE_PATH + ".bak"]:
+		if _apply_save(_read_save(path)):
+			return true
+	return _apply_save(_read_json_save(OLD_SAVE_PATH))
+
+
+func _read_save(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return null
+	return f.get_var()
+
+
+func _read_json_save(path: String) -> Variant:
+	if not FileAccess.file_exists(path):
+		return null
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return null
+	return JSON.parse_string(f.get_as_text())
+
+
+func _apply_save(d: Variant) -> bool:
 	if not d is Dictionary or int(d.get("version", 0)) != SAVE_VERSION or not d.has("public"):
 		return false
 	var pub := Public.new()
@@ -925,7 +989,8 @@ func load_game() -> bool:
 		elif k == "gig_offers":
 			v = (v as Array).map(func(x): return int(x))
 		set(k, v)
-	# JSON turns ints into floats; tidy the ones used as indices or counters.
+	# Old JSON saves turned ints into floats; tidy the ones used as indices
+	# or counters (binary saves keep their types, so this changes nothing).
 	for id in musicians:
 		var m: Dictionary = musicians[id]
 		for key in ["age", "tier", "ease", "inst", "joined", "cooldown", "last_complaint", "min_fame"]:
@@ -942,6 +1007,7 @@ func load_game() -> bool:
 	for key in ["top20_since_album", "albums", "famous_weeks", "last_release_week", "last_producer_week",
 			"last_label_week", "last_star_week", "final_tour_start", "final_tour_gigs"]:
 		flags[key] = int(flags.get(key, 0))
+	current_event = {}
 	active = true
 	game_over = false
 	end_reason = ""
@@ -950,8 +1016,17 @@ func load_game() -> bool:
 
 
 func delete_save() -> void:
-	if has_save():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	for path in [SAVE_PATH, SAVE_PATH + ".bak", SAVE_PATH + ".tmp", OLD_SAVE_PATH]:
+		_remove_file(path)
+
+
+func _abs(path: String) -> String:
+	return ProjectSettings.globalize_path(path)
+
+
+func _remove_file(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(_abs(path))
 
 
 func quit_to_menu() -> void:

@@ -718,9 +718,8 @@ static func breakup_beg_cost() -> float:
 
 static func _resolve_breakup(choice: Variant) -> Dictionary:
 	if choice == "beg":
-		var cost := breakup_beg_cost()
-		Game.spend(cost, "the peace offering")
-		if randf() < 0.5:
+		# No money, no curry: the peace offering has to be paid for.
+		if Game.spend(breakup_beg_cost(), "the peace offering") and randf() < 0.5:
 			for m in Game.members():
 				m.happy = clampf(float(m.happy) + 22.0, 0.0, 100.0)
 			return _res("Crisis averted", "After a long night, a lot of tears and a curry, the band agree to give it one more go.", "heart", "good")

@@ -26,7 +26,25 @@ References are `file:line` from the v0.12.0 tree.
 
 ## P1: bugs to fix first
 
+**All eight are fixed in v0.12.2.** `tests/p1_test.tscn` checks each one (see
+Testing in the README). The original notes are kept below for the record.
+
+Tested after the fixes:
+- **`tests/p1_test`:** every check passes. Every saved key comes back
+  byte-identical, and the save is about 150 KB at year 3, taking about 10 ms.
+- **Soak:** 12 more careers of up to 600 weeks (about 7,000 weeks, one batch
+  with weekly autosaves) found no save/load mismatch and no issues.
+- **Native:** the PC and phone XL tours and 2,500-press monkeys found no
+  script errors.
+- **Web:** the phone tour showed ★ and ♥ on the genre buttons and gig stars.
+  The monkey found no script errors, the save and its `.bak` reached
+  IndexedDB, and a save written in the browser loads in the native build.
+
 ### P1-1 · The event on screen is lost when the game saves or closes
+**Fixed in v0.12.2:** `Game.current_event` holds the event on screen, and
+`save_game()` writes it back at the front of the queue. It is cleared when the
+event is resolved or its screen closes, so a resolved event can't come back.
+
 **Where:** `game.gd:816` `pop_event()`, `hq_screen.gd:277`, `main.gd:53-62`.
 
 `pop_event()` takes the event out of `queue` before its modal opens. The
@@ -44,6 +62,10 @@ then write a queue without it.
 remove it in `resolve_event()`. Or keep a `current_event` and save it.
 
 ### P1-2 · Saves lose float precision (the soak's save/load mismatch)
+**Fixed in v0.12.2:** saves are now `user://bm27_save.dat`, written with
+`open_compressed(ZSTD)` + `store_var` and read back exactly. An old
+`bm27_save.json` still loads, and the next save replaces it.
+
 **Where:** `game.gd:901` `JSON.stringify(d)`.
 
 Godot's JSON writer keeps 15 significant digits, and its parser is not
@@ -71,6 +93,9 @@ The binary format is also exact for ints, so the int clean-up loop in
 `load_game()` (`game.gd:926-944`) is only needed for old JSON saves.
 
 ### P1-3 · A save that is cut short loses the career
+**Fixed in v0.12.2:** the save goes to `.tmp` first, the previous save is kept
+as `.bak`, and a save that fails to load falls back to the `.bak`.
+
 **Where:** `game.gd:899-901`.
 
 The save is written straight over `bm27_save.json`. If a phone kills the app,
@@ -82,6 +107,9 @@ the battery dies, or a browser tab closes mid-write, the file is truncated,
 and load the `.bak` if the main file fails to parse.
 
 ### P1-4 · A single that drops out and climbs back is marked "gone" anyway
+**Fixed in v0.12.2:** an `out` or `gone` release that is back in the top 30
+national, top 10 local or top 20 album chart is `charting` again and earns again.
+
 **Where:** `charts.gd:332-337`.
 
 `out → gone` happens the following week without checking whether the song is
@@ -94,6 +122,9 @@ to re-enter.
 `status = "charting"`.
 
 ### P1-5 · Begging the band to stay is free when you can't pay
+**Fixed in v0.12.2:** the plea only gets its 50% roll if the peace offering is
+paid. When you can't afford it, the button is disabled and says so.
+
 **Where:** `events.gd:722`, button at `event_view.gd:616`.
 
 `Game.spend()` fails (and shows a toast), but the 50% "crisis averted" roll
@@ -103,6 +134,8 @@ happens anyway.
 button when `funds < cost`.
 
 ### P1-6 · Toasts block clicks for 2.4–6 seconds
+**Fixed in v0.12.2:** as suggested.
+
 **Where:** `main.gd:189-195`.
 
 The toast panel is set to `MOUSE_FILTER_IGNORE`, but the `UI.hbox` inside it
@@ -113,6 +146,9 @@ modals, such as the release-name modal when its "already taken" toast shows.
 **Fix:** set `h.mouse_filter = Control.MOUSE_FILTER_IGNORE`.
 
 ### P1-7 · NEXT WEEK can lock up for the rest of the session
+**Fixed in v0.12.2:** as suggested. `_on_next()` restarts a stuck event chain
+when no modal is open.
+
 **Where:** `hq_screen.gd:261-277`.
 
 `_processing` is cleared only when the event chain finishes. If any event
@@ -125,6 +161,9 @@ goes to `process_events()`, which returns at once.
 This also puts the unused `has_modal()` to work.
 
 ### P1-8 · Web: ★ and ♥ show as empty boxes
+**Fixed in v0.12.2:** `assets/fonts/BM27Symbols.ttf` (12 KB, ★ ☆ ♥ ♡ ♪ from
+DejaVu Sans) is a fallback on every theme font. Checked on the web build.
+
 **Where:**
 - `home_page.gd:196` and `end_screen.gd:44`: the ★ after founder members;
 - `band_page.gd:58`: "★ founder";
@@ -282,6 +321,13 @@ Calls made by the UI:
   - `gigs_page.gd:99`: unclipped venue names in a 6-column grid;
   - `end_screen.gd:15`;
   - `fans_page.gd:90`.
+- **A file removed during a web save sync makes that sync fail.** The web
+  monkey logged one `Failed to save IDB file system: undefined`, just after it
+  started a new career (`delete_save()`). Godot syncs `user://` to IndexedDB
+  in the background, and Emscripten's IDBFS fails a sync if a file it listed
+  is deleted before it is copied. The next sync catches up, and the save
+  written after the error loaded fine. The only risk is closing the tab in
+  that moment. Low priority.
 - **Phone browsers get the desktop UI.** `OS.has_feature("mobile")` is false
   on web, so a phone browser gets scale M and focus rings on tap
   (`settings.gd:55`, `ui.gd:44`). Also check `web_android`, `web_ios` or
@@ -364,7 +410,6 @@ All checked with grep over `scripts/` and `tests/`.
 | --- | --- |
 | `WeekSim.is_big()` | `week_sim.gd:387` |
 | `Events._has()` | `events.gd:13` |
-| `Main.has_modal()` | `main.gd:160` (or use it for P1-7) |
 | Icons `starFill`, `up`, `down`, `plus` | `icons.gd:18, 36, 37, 41` |
 | `UITheme.F_COND` **and the font file** `BarlowCondensed-SemiBold.ttf` (109 KB, ships in every export) | `ui_theme.gd:30` |
 | Unused parameters: `UI.rich(size)`, `UI.hbox(children)`, `UI.spacer(min_size)` | `ui.gd:20, 51, 100` |

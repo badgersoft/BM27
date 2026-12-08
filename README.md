@@ -35,7 +35,9 @@ Install the export templates first (*Editor → Manage Export Templates*), then 
 | iOS | Your Apple Team ID in the iOS preset, then build the exported Xcode project. |
 | Web | Nothing (single-threaded build, so no special server headers needed). |
 
-Saves live in `user://` (`bm27_save.json`, `bm27_halloffame.json`, `settings.cfg`).
+Saves live in `user://` (`bm27_save.dat`, `bm27_halloffame.json`, `settings.cfg`). The career
+save is binary and zstd-compressed, written to a `.tmp` file first, and the previous save is kept
+as `bm27_save.dat.bak` in case the new one is damaged. An old `bm27_save.json` still loads.
 The game autosaves every week and when a phone sends the app to the background.
 
 ---
@@ -201,6 +203,9 @@ godot --path . -- --autotest --out=res://tests/shots
 #   --gigshots              play a career and capture gig night at a small, medium and big venue
 #                           (use --resolution 1440x1900 to fit the whole screen)
 
+# Regression checks for the P1 fixes in TODO.md (saves, charts, begging, toasts, NEXT WEEK, fonts)
+godot --headless --path . res://tests/p1_test.tscn
+
 # Public base performance and save size
 godot --headless --path . res://tests/perf_check.tscn
 
@@ -222,6 +227,7 @@ The review of v0.12.0 (bugs, speed-ups, dead and duplicate code) is in
 ## Credits
 
 Game design and code by Badger-soft. Fonts: Bebas Neue, Barlow, Barlow Condensed and
-Playfair Display, all under the SIL Open Font License (see `assets/fonts/`).
+Playfair Display, all under the SIL Open Font License (see `assets/fonts/`). The ★ and ♥
+symbols come from DejaVu Sans (Bitstream Vera licence, `assets/fonts/LICENSE-BM27Symbols.txt`).
 All bands, musicians, venues, albums and publications are fictional parodies.
 No badgers were harmed.

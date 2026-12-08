@@ -265,9 +265,14 @@ static func _revive_album(single: Dictionary, nat: int, rep: Dictionary) -> void
 
 
 static func _update_player_releases(advance: bool, rep: Dictionary) -> void:
+	var listed := _player_ids_in_charts()
 	for rel in Game.releases:
 		if rel.status == "gone":
-			continue
+			if not listed.has(rel.id):
+				continue
+			# Retired but back in a chart (a sleeper, or a save from before
+			# this was fixed): it's charting again and earns again.
+			rel.status = "charting"
 		var album: bool = rel.kind == "album"
 		var nat := _find_pos(Game.chart_album if album else Game.chart_nat, rel.id)
 		var size := ALBUM_SIZE if album else NAT_SIZE
@@ -333,8 +338,21 @@ static func _update_player_releases(advance: bool, rep: Dictionary) -> void:
 				and int(rel.get("revived_week", -1)) != Game.week:
 			rel.status = "out"
 			rel.out_week = Game.week
-		elif rel.status == "out" and Game.week > int(rel.out_week):
-			rel.status = "gone"
+		elif rel.status == "out":
+			if nat > 0 or loc > 0:
+				rel.status = "charting"   # climbed back in
+			elif Game.week > int(rel.out_week):
+				rel.status = "gone"
+
+
+## Ids of the player's releases with a visible chart position this week.
+static func _player_ids_in_charts() -> Dictionary:
+	var ids := {}
+	for pair in [[Game.chart_nat, NAT_SIZE], [Game.chart_local, LOCAL_SIZE], [Game.chart_album, ALBUM_SIZE]]:
+		for e in pair[0]:
+			if bool(e.get("player", false)) and int(e.pos) > 0 and int(e.pos) <= int(pair[1]):
+				ids[str(e.rel)] = true
+	return ids
 
 
 ## Add a freshly released single/album to the charts.
